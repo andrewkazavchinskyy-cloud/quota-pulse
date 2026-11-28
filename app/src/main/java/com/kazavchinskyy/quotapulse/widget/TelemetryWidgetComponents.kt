@@ -123,6 +123,7 @@ fun TelemetryDualRow(
     account: SubscriptionAccount,
     nowMillis: Long,
     showResetDetail: Boolean,
+    showBottomDivider: Boolean = true,
 ) {
     val primaryUsed = RenewalCalculator.effectiveUsagePercent(
         account.primaryUsedPercent,
@@ -147,9 +148,9 @@ fun TelemetryDualRow(
     val renewText = RenewalCalculator.formatRenewalCompact(days, effectiveDate)
     val urgentRenewal = days <= 3L
 
-    Column(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    Column(modifier = GlanceModifier.fillMaxWidth()) {
         Row(
-            modifier = GlanceModifier.fillMaxWidth(),
+            modifier = GlanceModifier.fillMaxWidth().padding(vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TelemetryStatusDot(primaryUsed, account.syncStatus)
@@ -172,7 +173,7 @@ fun TelemetryDualRow(
                         account.syncStatus == SyncStatus.REAUTH_REQUIRED -> "вход!"
                         account.primaryResetAtEpochMillis != null ->
                             RenewalCalculator.formatResetCountdown(account.primaryResetAtEpochMillis, nowMillis)
-                        else -> account.planName.take(9)
+                        else -> account.planName.take(10)
                     }
                     Text(
                         text = subLabel,
@@ -213,8 +214,12 @@ fun TelemetryDualRow(
 
             Spacer(modifier = GlanceModifier.width(8.dp))
 
-            // Right telemetry readout: "% | Nд"
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Fixed-width right telemetry readout so all bars align cleanly
+            Row(
+                modifier = GlanceModifier.width(84.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalAlignment = Alignment.End,
+            ) {
                 Text(
                     text = "${primaryUsed}%",
                     maxLines = 1,
@@ -245,6 +250,9 @@ fun TelemetryDualRow(
                     ),
                 )
             }
+        }
+        if (showBottomDivider) {
+            Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(TelemetryColors.divider)) {}
         }
     }
 }

@@ -1,5 +1,8 @@
 package com.kazavchinskyy.quotapulse.ui
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +26,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -64,6 +69,9 @@ import com.kazavchinskyy.quotapulse.ui.components.AddEditSubscriptionDialog
 import com.kazavchinskyy.quotapulse.ui.components.QuickQuotaDialog
 import com.kazavchinskyy.quotapulse.ui.components.WebSessionLoginDialog
 import com.kazavchinskyy.quotapulse.ui.theme.StatusPalette
+import com.kazavchinskyy.quotapulse.widget.QuotaPulseDashboardWidgetReceiver
+import com.kazavchinskyy.quotapulse.widget.QuotaPulseMediumWidgetReceiver
+import com.kazavchinskyy.quotapulse.widget.QuotaPulseMiniWidgetReceiver
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,6 +115,7 @@ fun QuotaPulseScreen(viewModel: QuotaPulseViewModel) {
             },
             onDisconnect = { viewModel.disconnectAccount(acc.id) },
         )
+        return
     }
 
     quickQuotaAccount?.let { acc ->
@@ -230,14 +239,23 @@ private fun SummaryTelemetryHeader(
     liveCount: Int,
     totalCount: Int,
 ) {
+    val context = LocalContext.current
+    val pinWidget: (Class<*>) -> Unit = { receiverClass ->
+        val awm = AppWidgetManager.getInstance(context)
+        if (awm.isRequestPinAppWidgetSupported) {
+            awm.requestPinAppWidget(ComponentName(context, receiverClass), null, null)
+        }
+    }
+
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         shape = RoundedCornerShape(22.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -282,6 +300,36 @@ private fun SummaryTelemetryHeader(
                     fontWeight = if (urgent) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Widgets,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "На экран:",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                AssistChip(
+                    onClick = { pinWidget(QuotaPulseMiniWidgetReceiver::class.java) },
+                    label = { Text("2×2", fontFamily = FontFamily.Monospace) },
+                )
+                AssistChip(
+                    onClick = { pinWidget(QuotaPulseMediumWidgetReceiver::class.java) },
+                    label = { Text("4×2", fontFamily = FontFamily.Monospace) },
+                )
+                AssistChip(
+                    onClick = { pinWidget(QuotaPulseDashboardWidgetReceiver::class.java) },
+                    label = { Text("4×4", fontFamily = FontFamily.Monospace) },
+                )
+            }
         }
     }
 }
@@ -324,8 +372,8 @@ private fun SubscriptionTelemetryCard(
 
     Card(
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -409,6 +457,8 @@ private fun SubscriptionTelemetryCard(
                         .height(7.dp)
                         .clip(RoundedCornerShape(4.dp)),
                     color = statusColor,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
                 )
 
                 if (secondaryUsed != null && account.provider.secondaryWindowLabel != null) {
@@ -437,6 +487,8 @@ private fun SubscriptionTelemetryCard(
                             .height(4.dp)
                             .clip(RoundedCornerShape(3.dp)),
                         color = StatusPalette.SecondaryBar,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
                     )
                 }
             }

@@ -14,6 +14,8 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.currentState
@@ -208,16 +210,16 @@ private fun MediumWidgetContent(accounts: List<SubscriptionAccount>, nowMillis: 
 
         Spacer(modifier = GlanceModifier.height(5.dp))
         Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(TelemetryColors.divider)) {}
-        Spacer(modifier = GlanceModifier.height(4.dp))
+        Spacer(modifier = GlanceModifier.height(2.dp))
 
-        accounts.take(4).forEachIndexed { idx, account ->
-            TelemetryDualRow(
-                account = account,
-                nowMillis = nowMillis,
-                showResetDetail = false,
-            )
-            if (idx < 3 && idx < accounts.lastIndex) {
-                Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(TelemetryColors.divider)) {}
+        LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+            itemsIndexed(accounts) { idx, account ->
+                TelemetryDualRow(
+                    account = account,
+                    nowMillis = nowMillis,
+                    showResetDetail = false,
+                    showBottomDivider = idx < accounts.lastIndex,
+                )
             }
         }
     }
@@ -340,17 +342,16 @@ private fun DashboardWidgetContent(
 
         Spacer(modifier = GlanceModifier.height(6.dp))
         Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(TelemetryColors.divider)) {}
-        Spacer(modifier = GlanceModifier.height(3.dp))
+        Spacer(modifier = GlanceModifier.height(2.dp))
 
-        val maxRows = if (soonestDays != null && soonestDays <= 3L) 6 else 7
-        visible.take(maxRows).forEachIndexed { idx, account ->
-            TelemetryDualRow(
-                account = account,
-                nowMillis = nowMillis,
-                showResetDetail = true,
-            )
-            if (idx < visible.take(maxRows).lastIndex) {
-                Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(TelemetryColors.divider)) {}
+        LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+            itemsIndexed(visible) { idx, account ->
+                TelemetryDualRow(
+                    account = account,
+                    nowMillis = nowMillis,
+                    showResetDetail = true,
+                    showBottomDivider = idx < visible.lastIndex,
+                )
             }
         }
     }
