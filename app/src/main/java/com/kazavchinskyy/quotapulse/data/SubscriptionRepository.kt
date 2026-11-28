@@ -1,6 +1,7 @@
 package com.kazavchinskyy.quotapulse.data
 
 import android.content.Context
+import android.net.ConnectivityManager
 import com.kazavchinskyy.quotapulse.data.local.SubscriptionDao
 import com.kazavchinskyy.quotapulse.data.local.SubscriptionEntity
 import com.kazavchinskyy.quotapulse.data.remote.ChatGptConnector
@@ -162,7 +163,7 @@ class SubscriptionRepository(
                     )
                 )
             }
-            is QuotaFetchOutcome.Failure -> {
+            is QuotaFetchOutcome.Failure -> if (hasNetwork()) {
                 dao.upsert(
                     SubscriptionEntity.fromDomain(
                         account.copy(
@@ -178,6 +179,11 @@ class SubscriptionRepository(
         QuotaWidgetUpdater.refreshAll(appContext)
         return outcome
     }
+
+    // Android cuts a cached app's network mid-sync (and the phone may be offline); activeNetwork is null then,
+    // so a failed request says nothing about the account: keep the last good data instead of flagging an error.
+    private fun hasNetwork(): Boolean =
+        appContext.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
 
     suspend fun syncAllConnected(background: Boolean = false) = coroutineScope {
         val now = System.currentTimeMillis()
