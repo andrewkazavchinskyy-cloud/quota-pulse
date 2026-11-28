@@ -1,5 +1,6 @@
 package com.kazavchinskyy.quotapulse.data.remote
 
+import android.content.Context
 import com.kazavchinskyy.quotapulse.domain.model.AccountCredentials
 import com.kazavchinskyy.quotapulse.domain.model.QuotaFetchResult
 import com.kazavchinskyy.quotapulse.domain.model.SubscriptionAccount
@@ -29,6 +30,7 @@ import kotlin.math.roundToInt
  */
 class ClaudeConnector(
     private val client: OkHttpClient = NetworkDefaults.httpClient,
+    private val appContext: Context? = null,
 ) : QuotaConnector {
 
     override suspend fun fetch(
@@ -189,7 +191,7 @@ class ClaudeConnector(
         }.getOrNull()
     }
 
-    private fun fetchViaWebSession(cookie: String, cachedOrgId: String?): QuotaFetchOutcome {
+    private suspend fun fetchViaWebSession(cookie: String, cachedOrgId: String?): QuotaFetchOutcome {
         var detectedPlan: String? = null
         val orgId = cachedOrgId?.takeIf { it.isNotBlank() } ?: run {
             val orgReq = Request.Builder()
@@ -206,7 +208,10 @@ class ClaudeConnector(
                         return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Сессия Claude истекла (401)")
                     }
                     if (resp.code == 403) {
-                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Cloudflare заблокировал Cookie (403) — используйте OAuth-токен из Claude Code")
+                        if (appContext != null) {
+                            return@fetchViaWebSession ClaudeWebViewFetcher.fetchUsage(appContext, cookie)
+                        }
+                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Cloudflare заблокировал Cookie (403)")
                     }
                     if (!resp.isSuccessful) {
                         return@fetchViaWebSession QuotaFetchOutcome.Failure("Claude org HTTP ${resp.code}")
@@ -244,7 +249,13 @@ class ClaudeConnector(
                         )
                     }
                     401 -> QuotaFetchOutcome.ReauthRequired("Сессия Claude истекла (401)")
-                    403 -> QuotaFetchOutcome.ReauthRequired("Cloudflare заблокировал Cookie (403) — используйте OAuth-токен")
+                    403 -> {
+                        if (appContext != null) {
+                            ClaudeWebViewFetcher.fetchUsage(appContext, cookie)
+                        } else {
+                            QuotaFetchOutcome.ReauthRequired("Cloudflare заблокировал Cookie (403)")
+                        }
+                    }
                     else -> QuotaFetchOutcome.Failure("Claude usage HTTP ${resp.code}")
                 }
             }

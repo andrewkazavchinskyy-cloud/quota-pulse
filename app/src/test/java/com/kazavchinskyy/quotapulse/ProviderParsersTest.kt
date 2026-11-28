@@ -192,10 +192,11 @@ class ProviderParsersTest {
     }
 
     @Test
-    fun googleAiProQuotaParsesProAndFlashBuckets() {
+    fun googleAiProQuotaParsesOnlyGeminiProAndFlashBuckets() {
         val json = """
             {
               "buckets": [
+                {"modelId":"claude-sonnet-4-5","remainingFraction":0.05,"resetTime":"2026-12-01T10:00:00Z"},
                 {"modelId":"gemini-2.5-pro","remainingFraction":0.65,"resetTime":"2026-12-01T12:00:00Z"},
                 {"modelId":"gemini-2.5-flash","remainingFraction":0.90,"resetTime":"2026-12-01T09:00:00Z"}
               ]

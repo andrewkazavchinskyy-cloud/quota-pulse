@@ -29,7 +29,7 @@ class SubscriptionRepository(
     private val dao: SubscriptionDao,
     private val credentialStore: EncryptedCredentialStore,
     private val connectors: Map<ProviderType, QuotaConnector> = mapOf(
-        ProviderType.CLAUDE to ClaudeConnector(),
+        ProviderType.CLAUDE to ClaudeConnector(appContext = appContext),
         ProviderType.CHATGPT to ChatGptConnector(),
         ProviderType.GROK to GrokConnector(),
         ProviderType.GOOGLE_AI_PRO to GoogleAiProConnector(),

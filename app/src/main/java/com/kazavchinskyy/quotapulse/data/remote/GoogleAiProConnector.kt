@@ -210,6 +210,8 @@ class GoogleAiProConnector(
                 buckets.forEach { elem ->
                     val b = elem as? JsonObject ?: return@forEach
                     val model = b["modelId"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
+                    // Track ONLY Gemini models, ignoring third-party model buckets
+                    if (!model.contains("gemini")) return@forEach
                     val rem = b["remainingFraction"]?.jsonPrimitive?.doubleOrNull ?: return@forEach
                     val used = ((1.0 - rem.coerceIn(0.0, 1.0)) * 100.0).roundToInt().coerceIn(0, 100)
                     val reset = NetworkDefaults.parseIsoToEpochMillis(b["resetTime"]?.jsonPrimitive?.contentOrNull)
@@ -235,6 +237,8 @@ class GoogleAiProConnector(
                         }
                     }
                 }
+
+                if (proUsed == null && flashUsed == null && fallbackUsed == null) return null
 
                 QuotaFetchResult(
                     primaryUsedPercent = proUsed ?: fallbackUsed ?: flashUsed ?: 0,

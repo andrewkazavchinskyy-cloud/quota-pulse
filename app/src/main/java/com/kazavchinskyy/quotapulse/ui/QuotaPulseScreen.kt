@@ -2,6 +2,8 @@ package com.kazavchinskyy.quotapulse.ui
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Widgets
@@ -63,6 +66,7 @@ import com.kazavchinskyy.quotapulse.domain.RenewalCalculator
 import com.kazavchinskyy.quotapulse.domain.model.AccountScope
 import com.kazavchinskyy.quotapulse.domain.model.AuthMode
 import com.kazavchinskyy.quotapulse.domain.model.BillingCycle
+import com.kazavchinskyy.quotapulse.domain.model.ProviderType
 import com.kazavchinskyy.quotapulse.domain.model.SubscriptionAccount
 import com.kazavchinskyy.quotapulse.domain.model.SyncStatus
 import com.kazavchinskyy.quotapulse.ui.components.AddEditSubscriptionDialog
@@ -520,12 +524,25 @@ private fun SubscriptionTelemetryCard(
             }
 
             // Actions row
+            val context = LocalContext.current
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (account.provider.supportsLiveSessionSync) {
+                if (account.provider == ProviderType.GOOGLE_AI_PRO) {
+                    AssistChip(
+                        onClick = {
+                            val intent = Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://play.google.com/store/account/subscriptions"),
+                            )
+                            runCatching { context.startActivity(intent) }
+                        },
+                        leadingIcon = { Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Подписки Google") },
+                    )
+                } else if (account.provider.supportsLiveSessionSync) {
                     AssistChip(
                         onClick = onConnect,
                         leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
