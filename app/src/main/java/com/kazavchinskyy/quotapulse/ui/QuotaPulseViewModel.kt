@@ -1,5 +1,6 @@
 package com.kazavchinskyy.quotapulse.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -10,6 +11,7 @@ import com.kazavchinskyy.quotapulse.domain.model.AccountCredentials
 import com.kazavchinskyy.quotapulse.domain.model.AccountScope
 import com.kazavchinskyy.quotapulse.domain.model.AuthMode
 import com.kazavchinskyy.quotapulse.domain.model.SubscriptionAccount
+import com.kazavchinskyy.quotapulse.worker.SignInKeepAliveService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +43,7 @@ data class QuotaPulseUiState(
 
 class QuotaPulseViewModel(
     private val repository: SubscriptionRepository,
+    private val appContext: Context,
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(ScopeFilter.ALL)
@@ -156,25 +159,30 @@ class QuotaPulseViewModel(
                     statusMessage.value = "Не удалось начать вход Google: ${it.message}"
                     return@launch
                 }
-            openBrowser(login.authUrl)
-            val tokens = login.awaitTokens().getOrElse {
-                statusMessage.value = "Вход Google не завершён: ${it.message}"
-                return@launch
+            SignInKeepAliveService.start(appContext)
+            try {
+                openBrowser(login.authUrl)
+                val tokens = login.awaitTokens().getOrElse {
+                    statusMessage.value = "Вход Google не завершён: ${it.message}"
+                    return@launch
+                }
+                isSyncing.value = true
+                val res = repository.connectCredentialsAndSync(
+                    accountId,
+                    AuthMode.OAUTH_TOKEN,
+                    AccountCredentials(accessToken = tokens.accessToken, refreshToken = tokens.refreshToken),
+                )
+                val who = tokens.email ?: "Google"
+                statusMessage.value = when (res) {
+                    is QuotaFetchOutcome.Success -> "$who подключён, лимиты Gemini получены"
+                    is QuotaFetchOutcome.ReauthRequired -> "$who: ${res.reason}"
+                    is QuotaFetchOutcome.Failure -> "$who подключён, но ${res.reason}"
+                    QuotaFetchOutcome.Unsupported -> "$who подключён"
+                }
+                isSyncing.value = false
+            } finally {
+                SignInKeepAliveService.stop(appContext)
             }
-            isSyncing.value = true
-            val res = repository.connectCredentialsAndSync(
-                accountId,
-                AuthMode.OAUTH_TOKEN,
-                AccountCredentials(accessToken = tokens.accessToken, refreshToken = tokens.refreshToken),
-            )
-            val who = tokens.email ?: "Google"
-            statusMessage.value = when (res) {
-                is QuotaFetchOutcome.Success -> "$who подключён, лимиты Gemini получены"
-                is QuotaFetchOutcome.ReauthRequired -> "$who: ${res.reason}"
-                is QuotaFetchOutcome.Failure -> "$who подключён, но ${res.reason}"
-                QuotaFetchOutcome.Unsupported -> "$who подключён"
-            }
-            isSyncing.value = false
         }
     }
 
@@ -185,9 +193,12 @@ class QuotaPulseViewModel(
         }
     }
 
-    class Factory(private val repository: SubscriptionRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: SubscriptionRepository,
+        private val appContext: Context,
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            QuotaPulseViewModel(repository) as T
+            QuotaPulseViewModel(repository, appContext) as T
     }
 }

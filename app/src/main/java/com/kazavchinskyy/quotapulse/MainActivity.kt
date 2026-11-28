@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             QuotaPulseTheme {
                 val vm: QuotaPulseViewModel = viewModel(
-                    factory = QuotaPulseViewModel.Factory(repository),
+                    factory = QuotaPulseViewModel.Factory(repository, applicationContext),
                 )
                 QuotaPulseScreen(viewModel = vm)
             }
