@@ -34,7 +34,7 @@ class GoogleLogin private constructor(
     private val state: String,
     private val client: OkHttpClient,
 ) {
-    private val redirectUri = "http://127.0.0.1:${server.localPort}/"
+    private val redirectUri = "http://$LOOPBACK:${server.localPort}/"
 
     val authUrl: String = AUTH_URL.toHttpUrl().newBuilder()
         .addQueryParameter("client_id", BuildConfig.ANTIGRAVITY_CLIENT_ID)
@@ -112,8 +112,11 @@ class GoogleLogin private constructor(
         val isConfigured: Boolean
             get() = BuildConfig.ANTIGRAVITY_CLIENT_ID.isNotBlank() && BuildConfig.ANTIGRAVITY_CLIENT_SECRET.isNotBlank()
 
+        // Android's getLoopbackAddress() is ::1, but the redirect goes to IPv4 127.0.0.1, so bind that explicitly.
+        private const val LOOPBACK = "127.0.0.1"
+
         fun start(client: OkHttpClient = NetworkDefaults.httpClient): GoogleLogin =
-            GoogleLogin(ServerSocket(0, 1, InetAddress.getLoopbackAddress()), randomToken(), randomToken(), client)
+            GoogleLogin(ServerSocket(0, 1, InetAddress.getByName(LOOPBACK)), randomToken(), randomToken(), client)
 
         /** null: not an OAuth redirect (favicon, preconnect); success: auth code; failure: denied or forged. */
         fun parseCallback(requestLine: String, expectedState: String): Result<String>? {
