@@ -8,6 +8,10 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
 android {
     namespace = "com.kazavchinskyy.quotapulse"
     compileSdk = 35
@@ -16,26 +20,30 @@ android {
         applicationId = "com.kazavchinskyy.quotapulse"
         minSdk = 31
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        val localProps = Properties().apply {
-            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
-        }
         buildConfigField("String", "ANTIGRAVITY_CLIENT_ID", "\"${localProps.getProperty("antigravity.clientId", "")}\"")
         buildConfigField("String", "ANTIGRAVITY_CLIENT_SECRET", "\"${localProps.getProperty("antigravity.clientSecret", "")}\"")
     }
 
+    signingConfigs {
+        create("release") {
+            localProps.getProperty("release.storeFile")?.let { storeFile = file(it) }
+            storePassword = localProps.getProperty("release.storePassword")
+            keyAlias = localProps.getProperty("release.keyAlias")
+            keyPassword = localProps.getProperty("release.keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            // ponytail: no R8, so the release runs exactly the code tested on the device; enable it with keep rules
+            // (kotlinx.serialization, @JavascriptInterface) once a minified build has been checked on a phone.
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }
     }
 

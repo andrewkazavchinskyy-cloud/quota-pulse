@@ -14,9 +14,11 @@ Everything runs on the phone. There is no server and no account with us: your se
 
 ## Install
 
-1. Get the APK (`app-debug.apk`) from the person who shared the app with you.
-2. On the phone, open it and allow installing apps from that source when Android asks.
+1. On the phone, download `QuotaPulse-<version>.apk` from the [latest release](https://github.com/andrewkazavchinskyy-cloud/quota-pulse/releases/latest).
+2. Open it and allow installing apps from your browser when Android asks.
 3. Open QuotaPulse. Allow notifications if you want renewal reminders.
+
+Updates install over the previous release and keep your sign-ins. A build you made yourself is signed with a different key, so uninstall it before installing a release, and the other way round.
 
 Requires Android 12 or newer. Tested on a Pixel 10 Pro with Android 16.
 
@@ -74,13 +76,21 @@ Requirements: JDK 17+ (built with JDK 21), Android SDK with platform 35.
 2. Build and test:
 
    ```bash
-   ./gradlew testDebugUnitTest assembleDebug
+   ./gradlew testDebugUnitTest assembleDebug     # debug APK: app/build/outputs/apk/debug/app-debug.apk
+   ./gradlew assembleRelease                     # release APK: app/build/outputs/apk/release/
    ```
 
-   The APK is at `app/build/outputs/apk/debug/app-debug.apk`.
+3. Install with `adb install -r <apk>`, or copy the file to the phone.
 
-3. Install with `adb install -r app/build/outputs/apk/debug/app-debug.apk`, or copy the file to the phone.
+A release build is signed only when `local.properties` names a keystore. Keep the keystore and its password safe: updates must be signed with the same key, or Android refuses to install them over the old app.
 
-To update an app that is already installed without losing its sign-ins, sign the new APK with the same key as the old one. The Android Gradle plugin signs debug builds with `debug.keystore` from `ANDROID_USER_HOME` (by default `~/.android`), so build on the same machine or point `ANDROID_USER_HOME` at a folder with the original `debug.keystore`.
+```properties
+release.storeFile=/path/to/release.jks
+release.storePassword=...
+release.keyAlias=...
+release.keyPassword=...
+```
+
+Debug builds are signed with `debug.keystore` from `ANDROID_USER_HOME` (by default `~/.android`).
 
 How the app works inside: [ARCHITECTURE.md](ARCHITECTURE.md).
