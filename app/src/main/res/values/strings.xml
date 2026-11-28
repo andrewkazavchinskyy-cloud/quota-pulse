@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">QuotaPulse</string>
+    <string name="widget_mini_label">QuotaPulse 2×2 (Мини)</string>
+    <string name="widget_mini_desc">Компактная телеметрия квот и дат окончания подписок (2×2)</string>
+    <string name="widget_medium_label">QuotaPulse 4×2 (Телеметрия)</string>
+    <string name="widget_medium_desc">Двойные шкалы 5h + 7d и обратный отсчёт подписок (4×2)</string>
+    <string name="widget_dashboard_label">QuotaPulse 4×4 (Дашборд)</string>
+    <string name="widget_dashboard_desc">Полный HUD всех ИИ-подписок с фильтром Личные/Рабочие (4×4)</string>
+</resources>

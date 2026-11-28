@@ -1,0 +1,2 @@
+-keepattributes Signature, InnerClasses, EnclosingMethod
+-keep class com.kazavchinskyy.quotapulse.data.remote.dto.** { *; }

@@ -1,0 +1,108 @@
+package com.kazavchinskyy.quotapulse
+
+import com.kazavchinskyy.quotapulse.data.remote.ChatGptConnector
+import com.kazavchinskyy.quotapulse.data.remote.ClaudeConnector
+import com.kazavchinskyy.quotapulse.data.remote.GrokConnector
+import com.kazavchinskyy.quotapulse.data.remote.OpenRouterConnector
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+
+class ProviderParsersTest {
+
+    @Test
+    fun claudeUsageJsonParsesFiveHourAndSevenDay() {
+        val json = """
+            {
+              "five_hour": {
+                "utilization": 54.4,
+                "resets_at": "2026-11-28T23:00:00Z"
+              },
+              "seven_day": {
+                "utilization": 31.2,
+                "resets_at": "2026-12-03T12:00:00Z"
+              }
+            }
+        """.trimIndent()
+
+        val result = ClaudeConnector.parseUsageJson(json)
+        assertNotNull(result)
+        assertEquals(54, result!!.primaryUsedPercent)
+        assertEquals(31, result.secondaryUsedPercent)
+        assertNotNull(result.primaryResetAtEpochMillis)
+        assertNotNull(result.secondaryResetAtEpochMillis)
+    }
+
+    @Test
+    fun claudeUsageJsonNormalizesDecimalUtilization() {
+        val json = """{"five_hour":{"utilization":0.22},"seven_day":{"utilization":0.74}}"""
+        val result = ClaudeConnector.parseUsageJson(json)
+        assertNotNull(result)
+        assertEquals(22, result!!.primaryUsedPercent)
+        assertEquals(74, result.secondaryUsedPercent)
+    }
+
+    @Test
+    fun claudeOrgListExtractsFirstUuid() {
+        val json = """[{"uuid":"org-123-abc","name":"Personal"}]"""
+        assertEquals("org-123-abc", ClaudeConnector.parseFirstOrgId(json))
+    }
+
+    @Test
+    fun chatGptWhamUsageAndSubscriptionParseCleanly() {
+        val usageJson = """
+            {
+              "account_id": "acc-work-42",
+              "plan_type": "team",
+              "rate_limit": {
+                "allowed": true,
+                "primary_window": {
+                  "used_percent": 35,
+                  "reset_after_seconds": 7200
+                },
+                "secondary_window": {
+                  "used_percent": 62,
+                  "reset_at": 1796500000
+                }
+              }
+            }
+        """.trimIndent()
+        val subsJson = """{"active_until":"2026-12-15T00:00:00Z"}"""
+        val now = 1_796_000_000_000L
+
+        val result = ChatGptConnector.parseWhamUsageJson(usageJson, subsJson, now)
+        assertNotNull(result)
+        assertEquals(35, result!!.primaryUsedPercent)
+        assertEquals(62, result.secondaryUsedPercent)
+        assertEquals(now + 7_200_000L, result.primaryResetAtEpochMillis)
+        assertEquals(1_796_500_000_000L, result.secondaryResetAtEpochMillis)
+        assertEquals("Team", result.detectedPlanName)
+        assertEquals("acc-work-42", result.updatedAccountOrOrgId)
+        assertNotNull(result.detectedRenewsAtEpochMillis)
+    }
+
+    @Test
+    fun chatGptAuthSessionExtractsAccessTokenAndAccountId() {
+        val sessionJson = """{"accessToken":"jwt.token.here","account":{"id":"acct-99"}}"""
+        val pair = ChatGptConnector.parseAuthSessionJson(sessionJson)
+        assertEquals("jwt.token.here" to "acct-99", pair)
+    }
+
+    @Test
+    fun grokRateLimitsParsesRemainingQueriesAndWindow() {
+        val json = """{"remainingQueries":15,"totalQueries":50,"windowSizeSeconds":7200}"""
+        val now = 1_796_000_000_000L
+        val result = GrokConnector.parseRateLimitsJson(json, now)
+        assertNotNull(result)
+        assertEquals(70, result!!.primaryUsedPercent)
+        assertEquals(now + 7_200_000L, result.primaryResetAtEpochMillis)
+    }
+
+    @Test
+    fun openRouterKeyUsageParsesPercent() {
+        val json = """{"data":{"usage":14.5,"limit":50.0}}"""
+        val result = OpenRouterConnector.parseKeyUsageJson(json)
+        assertNotNull(result)
+        assertEquals(29, result!!.primaryUsedPercent)
+    }
+}

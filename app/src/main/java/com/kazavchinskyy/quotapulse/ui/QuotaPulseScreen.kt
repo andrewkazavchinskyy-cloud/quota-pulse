@@ -1,0 +1,490 @@
+package com.kazavchinskyy.quotapulse.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kazavchinskyy.quotapulse.domain.RenewalCalculator
+import com.kazavchinskyy.quotapulse.domain.model.AccountScope
+import com.kazavchinskyy.quotapulse.domain.model.AuthMode
+import com.kazavchinskyy.quotapulse.domain.model.BillingCycle
+import com.kazavchinskyy.quotapulse.domain.model.SubscriptionAccount
+import com.kazavchinskyy.quotapulse.domain.model.SyncStatus
+import com.kazavchinskyy.quotapulse.ui.components.AddEditSubscriptionDialog
+import com.kazavchinskyy.quotapulse.ui.components.QuickQuotaDialog
+import com.kazavchinskyy.quotapulse.ui.components.WebSessionLoginDialog
+import com.kazavchinskyy.quotapulse.ui.theme.StatusPalette
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuotaPulseScreen(viewModel: QuotaPulseViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var showAddDialog by remember { mutableStateOf(false) }
+    var editingAccount by remember { mutableStateOf<SubscriptionAccount?>(null) }
+    var loginAccount by remember { mutableStateOf<SubscriptionAccount?>(null) }
+    var quickQuotaAccount by remember { mutableStateOf<SubscriptionAccount?>(null) }
+
+    LaunchedEffect(state.statusMessage) {
+        val msg = state.statusMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearMessage()
+        }
+    }
+
+    if (showAddDialog || editingAccount != null) {
+        AddEditSubscriptionDialog(
+            existing = editingAccount,
+            nextSortOrder = state.accounts.size,
+            onDismiss = {
+                showAddDialog = false
+                editingAccount = null
+            },
+            onSave = { viewModel.saveSubscription(it) },
+            onDelete = if (editingAccount != null) { id -> viewModel.deleteSubscription(id) } else null,
+        )
+    }
+
+    loginAccount?.let { acc ->
+        WebSessionLoginDialog(
+            account = acc,
+            onDismiss = { loginAccount = null },
+            onCredentialsCaptured = { mode, creds ->
+                viewModel.connectCredentials(acc.id, mode, creds)
+            },
+            onDisconnect = { viewModel.disconnectAccount(acc.id) },
+        )
+    }
+
+    quickQuotaAccount?.let { acc ->
+        QuickQuotaDialog(
+            account = acc,
+            onDismiss = { quickQuotaAccount = null },
+            onApply = { p, hrs, s ->
+                viewModel.saveManualQuota(acc.id, p, hrs, s)
+            },
+        )
+    }
+
+    val now = System.currentTimeMillis()
+    val monthlyTotalUsd = state.accounts.sumOf {
+        when (it.billingCycle) {
+            BillingCycle.MONTHLY -> it.priceUsd
+            BillingCycle.YEARLY -> it.priceUsd / 12.0
+            BillingCycle.ONE_TIME -> 0.0
+        }
+    }
+    val soonest = state.accounts.minByOrNull {
+        RenewalCalculator.daysUntilRenewal(it.renewsAtEpochMillis, it.billingCycle, it.autoRenew, now)
+    }
+    val soonestDays = soonest?.let {
+        RenewalCalculator.daysUntilRenewal(it.renewsAtEpochMillis, it.billingCycle, it.autoRenew, now)
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = "QUOTAPULSE // TELEMETRY",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        Text(
+                            text = "${state.accounts.size} подписок · виджеты 2×2 · 4×2 · 4×4",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { viewModel.syncAll() }, enabled = !state.isSyncing) {
+                        if (state.isSyncing) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.Refresh, contentDescription = "Обновить все")
+                        }
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = { showAddDialog = true }) {
+                Icon(Icons.Default.Add, contentDescription = "Добавить подписку")
+            }
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                SummaryTelemetryHeader(
+                    monthlyTotalUsd = monthlyTotalUsd,
+                    soonest = soonest,
+                    soonestDays = soonestDays,
+                    liveCount = state.accounts.count { it.syncStatus == SyncStatus.LIVE },
+                    totalCount = state.accounts.size,
+                )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ScopeFilter.entries.forEach { scopeFilter ->
+                        val count = when (scopeFilter) {
+                            ScopeFilter.ALL -> state.accounts.size
+                            ScopeFilter.PERSONAL -> state.accounts.count { it.scope == AccountScope.PERSONAL }
+                            ScopeFilter.WORK -> state.accounts.count { it.scope == AccountScope.WORK }
+                        }
+                        FilterChip(
+                            selected = state.filter == scopeFilter,
+                            onClick = { viewModel.setFilter(scopeFilter) },
+                            label = { Text("${scopeFilter.labelRu} ($count)") },
+                        )
+                    }
+                }
+            }
+
+            items(state.filteredAccounts, key = { it.id }) { account ->
+                SubscriptionTelemetryCard(
+                    account = account,
+                    nowMillis = now,
+                    onConnect = { loginAccount = account },
+                    onQuickQuota = { quickQuotaAccount = account },
+                    onSyncOne = { viewModel.syncAccount(account.id) },
+                    onEdit = { editingAccount = account },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryTelemetryHeader(
+    monthlyTotalUsd: Double,
+    soonest: SubscriptionAccount?,
+    soonestDays: Long?,
+    liveCount: Int,
+    totalCount: Int,
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = String.format(Locale.US, "$%.2f / мес", monthlyTotalUsd),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Text(
+                        text = "LIVE $liveCount/$totalCount",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+
+            if (soonest != null && soonestDays != null) {
+                val urgent = soonestDays <= 3L
+                Text(
+                    text = "Ближайшая дата: ${soonest.label} (${soonest.scope.displayRu}) — " +
+                        when {
+                            soonestDays < 0L -> "истекла"
+                            soonestDays == 0L -> "сегодня"
+                            soonestDays == 1L -> "завтра"
+                            else -> "через ${soonestDays} дн"
+                        },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (urgent) StatusPalette.Hot else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (urgent) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubscriptionTelemetryCard(
+    account: SubscriptionAccount,
+    nowMillis: Long,
+    onConnect: () -> Unit,
+    onQuickQuota: () -> Unit,
+    onSyncOne: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    val primaryUsed = RenewalCalculator.effectiveUsagePercent(
+        account.primaryUsedPercent,
+        account.primaryResetAtEpochMillis,
+        nowMillis,
+    )
+    val secondaryUsed = account.secondaryUsedPercent?.let {
+        RenewalCalculator.effectiveUsagePercent(it, account.secondaryResetAtEpochMillis, nowMillis)
+    }
+    val days = RenewalCalculator.daysUntilRenewal(
+        account.renewsAtEpochMillis,
+        account.billingCycle,
+        account.autoRenew,
+        nowMillis,
+    )
+    val effectiveDate = RenewalCalculator.effectiveRenewalDate(
+        account.renewsAtEpochMillis,
+        account.billingCycle,
+        account.autoRenew,
+        nowMillis,
+    )
+    val statusColor = when {
+        account.syncStatus == SyncStatus.REAUTH_REQUIRED -> StatusPalette.Warn
+        primaryUsed >= 80 -> StatusPalette.Hot
+        primaryUsed >= 55 -> StatusPalette.Warn
+        else -> StatusPalette.Ok
+    }
+
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Top row: status dot + telemetry code + label + scope + sync badge
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(statusColor),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = account.telemetryCode,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${account.label} · ${account.planName}",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = "${account.scope.displayRu} · ${String.format(Locale.US, "$%.2f", account.priceUsd)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = when (account.syncStatus) {
+                        SyncStatus.LIVE -> StatusPalette.Ok.copy(alpha = 0.16f)
+                        SyncStatus.REAUTH_REQUIRED -> StatusPalette.Warn.copy(alpha = 0.2f)
+                        SyncStatus.ERROR -> StatusPalette.Hot.copy(alpha = 0.18f)
+                        SyncStatus.MANUAL -> MaterialTheme.colorScheme.surfaceVariant
+                    },
+                ) {
+                    Text(
+                        text = account.syncStatus.labelRu,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = when (account.syncStatus) {
+                            SyncStatus.LIVE -> StatusPalette.Ok
+                            SyncStatus.REAUTH_REQUIRED -> StatusPalette.Warn
+                            SyncStatus.ERROR -> StatusPalette.Hot
+                            SyncStatus.MANUAL -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+
+            // Dual telemetry bars: Primary (5h) + Secondary (7d)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "${account.provider.primaryWindowLabel}: ${primaryUsed}% занято (${100 - primaryUsed}% своб.)",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                    )
+                    Text(
+                        text = "сброс: ${RenewalCalculator.formatResetCountdown(account.primaryResetAtEpochMillis, nowMillis)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { primaryUsed / 100f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = statusColor,
+                )
+
+                if (secondaryUsed != null && account.provider.secondaryWindowLabel != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "${account.provider.secondaryWindowLabel}: ${secondaryUsed}%",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (account.secondaryResetAtEpochMillis != null) {
+                            Text(
+                                text = "сброс: ${RenewalCalculator.formatResetCountdown(account.secondaryResetAtEpochMillis, nowMillis)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    LinearProgressIndicator(
+                        progress = { secondaryUsed / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = StatusPalette.SecondaryBar,
+                    )
+                }
+            }
+
+            // Renewal countdown line
+            Text(
+                text = RenewalCalculator.formatRenewalDetailed(days, effectiveDate, account.autoRenew),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (days <= 3L) StatusPalette.Hot else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (days <= 3L) FontWeight.SemiBold else FontWeight.Normal,
+            )
+
+            if (!account.lastError.isNullOrBlank()) {
+                Text(
+                    text = account.lastError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFF59E0B),
+                )
+            }
+
+            // Actions row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (account.provider.supportsLiveSessionSync) {
+                    AssistChip(
+                        onClick = onConnect,
+                        leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text(if (account.authMode == AuthMode.NONE) "Подключить" else "Вход") },
+                    )
+                }
+                AssistChip(
+                    onClick = onQuickQuota,
+                    leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Квота") },
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                if (account.authMode != AuthMode.NONE && account.provider.supportsLiveSessionSync) {
+                    IconButton(onClick = onSyncOne) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Обновить")
+                    }
+                }
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Default.Edit, contentDescription = "Редактировать")
+                }
+            }
+        }
+    }
+}
