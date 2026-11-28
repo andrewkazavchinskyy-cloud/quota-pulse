@@ -58,8 +58,8 @@ class ClaudeConnector(
         if (oauthToken.isNotEmpty()) {
             var outcome = fetchViaOAuthWithFallback(oauthToken, detectedPlanFromBlob)
 
-            // If 401 and we have a refreshToken, refresh automatically and retry once
-            if (outcome is QuotaFetchOutcome.ReauthRequired && !refreshToken.isNullOrBlank()) {
+            // Only refresh on genuine 401 (never on 403) so we don't rotate a live token shared with Mac
+            if (outcome is QuotaFetchOutcome.ReauthRequired && outcome.reason.contains("(401)") && !refreshToken.isNullOrBlank()) {
                 val refreshed = refreshOAuthToken(refreshToken)
                 if (refreshed != null) {
                     oauthToken = refreshed.first
@@ -123,7 +123,8 @@ class ClaudeConnector(
                             parsed.copy(detectedPlanName = detectedPlan ?: parsed.detectedPlanName)
                         )
                     }
-                    401, 403 -> QuotaFetchOutcome.ReauthRequired("Токен Claude истёк (${resp.code}) — нужен свежий OAuth-токен или JSON из Keychain")
+                    401 -> QuotaFetchOutcome.ReauthRequired("Токен Claude истёк (401) — обновите JSON из Keychain")
+                    403 -> QuotaFetchOutcome.Failure("Claude отклонил проверку (403) — повторит позже")
                     429 -> null // trigger unified rate-limit header fallback via /v1/messages
                     else -> QuotaFetchOutcome.Failure("Claude OAuth HTTP ${resp.code}")
                 }
@@ -140,7 +141,7 @@ class ClaudeConnector(
         token: String,
         detectedPlan: String?,
     ): QuotaFetchOutcome {
-        val bodyJson = """{"model":"claude-haiku-4-5-20251001","max_tokens":1,"messages":[{"role":"user","content":"."}]}"""
+        val bodyJson = """{"model":"claude-haiku-4-5-20251001","max_tokens":1,"system":[{"type":"text","text":"You are Claude Code, Anthropic's official CLI for Claude."}],"messages":[{"role":"user","content":"."}]}"""
         val req = Request.Builder()
             .url("https://api.anthropic.com/v1/messages")
             .header("Authorization", "Bearer $token")
@@ -160,9 +161,9 @@ class ClaudeConnector(
                     )
                 }
                 when (resp.code) {
-                    401, 403 -> QuotaFetchOutcome.ReauthRequired("Токен Claude истёк (${resp.code})")
-                    429 -> QuotaFetchOutcome.Failure("Claude ограничил проверки (429) — повторит автоматически")
-                    else -> QuotaFetchOutcome.Failure("Claude probe HTTP ${resp.code} (без unified-заголовков)")
+                    401 -> QuotaFetchOutcome.ReauthRequired("Токен Claude истёк (401)")
+                    403, 429 -> QuotaFetchOutcome.Failure("Лимит проверок Claude (${resp.code}) — повторю автоматически")
+                    else -> QuotaFetchOutcome.Failure("Claude probe HTTP ${resp.code}")
                 }
             }
         }.getOrElse { QuotaFetchOutcome.Failure("Сеть Claude probe: ${it.message}") }
@@ -292,12 +293,16 @@ class ClaudeConnector(
                     ?: return null
                 val refresh = oauth["refreshToken"]?.jsonPrimitive?.contentOrNull
                     ?: oauth["refresh_token"]?.jsonPrimitive?.contentOrNull
-                val tier = oauth["rateLimitTier"]?.jsonPrimitive?.contentOrNull
-                    ?: oauth["subscriptionType"]?.jsonPrimitive?.contentOrNull
+                val tier = formatClaudePlan(oauth["rateLimitTier"]?.jsonPrimitive?.contentOrNull)
+                val sub = formatClaudePlan(oauth["subscriptionType"]?.jsonPrimitive?.contentOrNull)
+                val combinedPlan = when {
+                    sub != null && tier != null && !sub.equals(tier, ignoreCase = true) -> "$sub · $tier"
+                    else -> tier ?: sub
+                }
                 KeychainOAuthBlob(
                     accessToken = access,
                     refreshToken = refresh,
-                    planName = formatClaudePlan(tier),
+                    planName = combinedPlan,
                 )
             }.getOrNull()
         }

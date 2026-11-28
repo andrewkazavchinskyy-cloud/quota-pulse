@@ -64,7 +64,11 @@ fun WebSessionLoginDialog(
     onCredentialsCaptured: (AuthMode, AccountCredentials) -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    val defaultTab = if (account.provider == ProviderType.OPENROUTER || account.provider.loginUrl.isBlank()) 1 else 0
+    val defaultTab = if (
+        account.provider == ProviderType.OPENROUTER ||
+        account.provider == ProviderType.GOOGLE_AI_PRO ||
+        account.provider.loginUrl.isBlank()
+    ) 1 else 0
     var selectedTab by remember { mutableIntStateOf(defaultTab) }
     var manualToken by remember { mutableStateOf("") }
     var manualCookie by remember { mutableStateOf("") }
@@ -237,6 +241,7 @@ fun WebSessionLoginDialog(
                             text = when (account.provider) {
                                 ProviderType.CLAUDE -> "Вставьте весь JSON из Keychain (Claude Code-credentials — тогда токен обновляется сам!), OAuth-токен (sk-ant-oat...) или sessionKey."
                                 ProviderType.CHATGPT -> "Вставьте accessToken от chatgpt.com/api/auth/session или заголовок Cookie."
+                                ProviderType.GOOGLE_AI_PRO -> "Вставьте JSON из ~/.gemini/oauth_creds.json (Gemini CLI) или Google OAuth токен (ya29...) — подтянутся квоты Pro и Flash."
                                 ProviderType.OPENROUTER -> "Вставьте API-ключ OpenRouter (sk-or-v1-...)."
                                 else -> "Вставьте заголовок Cookie или Bearer-токен для этого аккаунта."
                             },

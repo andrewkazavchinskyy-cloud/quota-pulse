@@ -2,6 +2,7 @@ package com.kazavchinskyy.quotapulse
 
 import com.kazavchinskyy.quotapulse.data.remote.ChatGptConnector
 import com.kazavchinskyy.quotapulse.data.remote.ClaudeConnector
+import com.kazavchinskyy.quotapulse.data.remote.GoogleAiProConnector
 import com.kazavchinskyy.quotapulse.data.remote.GrokConnector
 import com.kazavchinskyy.quotapulse.data.remote.OpenRouterConnector
 import okhttp3.Headers
@@ -68,12 +69,12 @@ class ProviderParsersTest {
 
     @Test
     fun claudeKeychainBlobParsesAccessRefreshAndTier() {
-        val blob = """{"claudeAiOauth":{"accessToken":"sk-ant-oat01-aaa","refreshToken":"sk-ant-ort01-bbb","rateLimitTier":"default_claude_max_20x"}}"""
+        val blob = """{"claudeAiOauth":{"accessToken":"sk-ant-oat01-aaa","refreshToken":"sk-ant-ort01-bbb","subscriptionType":"team","rateLimitTier":"default_claude_max_5x"}}"""
         val parsed = ClaudeConnector.parseKeychainJson(blob)
         assertNotNull(parsed)
         assertEquals("sk-ant-oat01-aaa", parsed!!.accessToken)
         assertEquals("sk-ant-ort01-bbb", parsed.refreshToken)
-        assertEquals("Max 20x", parsed.planName)
+        assertEquals("Team · Max 5x", parsed.planName)
     }
 
     @Test
@@ -166,11 +167,46 @@ class ProviderParsersTest {
     @Test
     fun grokRateLimitsParsesRemainingQueriesAndWindow() {
         val json = """{"remainingQueries":15,"totalQueries":50,"windowSizeSeconds":7200}"""
+        val subsJson = """
+            {
+              "subscriptions": [
+                {
+                  "tier": "SUBSCRIPTION_TIER_GROK_PRO",
+                  "status": "SUBSCRIPTION_STATUS_ACTIVE",
+                  "billingInterval": "BILLING_INTERVAL_MONTHLY",
+                  "billingPeriodEnd": "2026-11-30T17:15:00.106Z",
+                  "cancelAtPeriodEnd": false,
+                  "google": { "expiryTime": "2026-11-30T17:15:00.106Z", "autoRenewEnabled": true }
+                }
+              ]
+            }
+        """.trimIndent()
         val now = 1_796_000_000_000L
-        val result = GrokConnector.parseRateLimitsJson(json, now)
+        val result = GrokConnector.parseRateLimitsJson(json, subsJson, now)
         assertNotNull(result)
         assertEquals(70, result!!.primaryUsedPercent)
         assertEquals(now + 7_200_000L, result.primaryResetAtEpochMillis)
+        assertEquals("SuperGrok", result.detectedPlanName)
+        assertEquals(true, result.detectedAutoRenew)
+        assertNotNull(result.detectedRenewsAtEpochMillis)
+    }
+
+    @Test
+    fun googleAiProQuotaParsesProAndFlashBuckets() {
+        val json = """
+            {
+              "buckets": [
+                {"modelId":"gemini-2.5-pro","remainingFraction":0.65,"resetTime":"2026-12-01T12:00:00Z"},
+                {"modelId":"gemini-2.5-flash","remainingFraction":0.90,"resetTime":"2026-12-01T09:00:00Z"}
+              ]
+            }
+        """.trimIndent()
+        val result = GoogleAiProConnector.parseRetrieveUserQuotaJson(json)
+        assertNotNull(result)
+        assertEquals(35, result!!.primaryUsedPercent)
+        assertEquals(10, result.secondaryUsedPercent)
+        assertNotNull(result.primaryResetAtEpochMillis)
+        assertNotNull(result.secondaryResetAtEpochMillis)
     }
 
     @Test

@@ -6,6 +6,7 @@ import com.kazavchinskyy.quotapulse.data.local.SubscriptionDao
 import com.kazavchinskyy.quotapulse.data.local.SubscriptionEntity
 import com.kazavchinskyy.quotapulse.data.remote.ChatGptConnector
 import com.kazavchinskyy.quotapulse.data.remote.ClaudeConnector
+import com.kazavchinskyy.quotapulse.data.remote.GoogleAiProConnector
 import com.kazavchinskyy.quotapulse.data.remote.GrokConnector
 import com.kazavchinskyy.quotapulse.data.remote.OpenRouterConnector
 import com.kazavchinskyy.quotapulse.data.remote.QuotaConnector
@@ -31,6 +32,7 @@ class SubscriptionRepository(
         ProviderType.CLAUDE to ClaudeConnector(),
         ProviderType.CHATGPT to ChatGptConnector(),
         ProviderType.GROK to GrokConnector(),
+        ProviderType.GOOGLE_AI_PRO to GoogleAiProConnector(),
         ProviderType.OPENROUTER to OpenRouterConnector(),
     ),
 ) {
