@@ -107,14 +107,18 @@ class GoogleAntigravityTest {
     }
 
     @Test
-    fun googleSyncsInBackgroundAtMostHourlyAndOnlyWhileLive() {
+    fun googleSyncsInBackgroundAtMostHourlyAndNeverAfterReauth() {
         val now = 10 * 3_600_000L
+        val hourAgo = now - 60 * 60_000L
         val live = account(ProviderType.GOOGLE_AI_PRO, SyncStatus.LIVE, lastSynced = now - 20 * 60_000L)
+        val failing = live.copy(syncStatus = SyncStatus.ERROR, lastSyncedEpochMillis = 0)
 
-        assertFalse(SubscriptionRepository.isDueInBackground(live, now))
-        assertTrue(SubscriptionRepository.isDueInBackground(live.copy(lastSyncedEpochMillis = now - 60 * 60_000L), now))
-        assertFalse(SubscriptionRepository.isDueInBackground(live.copy(syncStatus = SyncStatus.ERROR, lastSyncedEpochMillis = 0), now))
-        assertTrue(SubscriptionRepository.isDueInBackground(account(ProviderType.CLAUDE, SyncStatus.ERROR, now), now))
+        assertFalse(SubscriptionRepository.isDueInBackground(live, null, now))
+        assertTrue(SubscriptionRepository.isDueInBackground(live.copy(lastSyncedEpochMillis = hourAgo), null, now))
+        assertTrue(SubscriptionRepository.isDueInBackground(failing, hourAgo, now))
+        assertFalse(SubscriptionRepository.isDueInBackground(failing, now - 15 * 60_000L, now))
+        assertFalse(SubscriptionRepository.isDueInBackground(live.copy(syncStatus = SyncStatus.REAUTH_REQUIRED, lastSyncedEpochMillis = 0), null, now))
+        assertTrue(SubscriptionRepository.isDueInBackground(account(ProviderType.CLAUDE, SyncStatus.ERROR, now), now, now))
     }
 
     private fun account(provider: ProviderType, status: SyncStatus, lastSynced: Long?) = SubscriptionAccount(

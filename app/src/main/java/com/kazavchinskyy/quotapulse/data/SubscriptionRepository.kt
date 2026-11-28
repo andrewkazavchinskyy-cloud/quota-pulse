@@ -23,6 +23,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.concurrent.ConcurrentHashMap
 
 class SubscriptionRepository(
     private val appContext: Context,
@@ -120,6 +121,7 @@ class SubscriptionRepository(
     suspend fun syncAccount(accountId: String): QuotaFetchOutcome {
         val account = dao.getById(accountId)?.toDomain()
             ?: return QuotaFetchOutcome.Failure("Аккаунт не найден")
+        lastAttemptAt[accountId] = System.currentTimeMillis()
         val connector = connectors[account.provider] ?: return QuotaFetchOutcome.Unsupported
         val creds = credentialStore.read(accountId) ?: return QuotaFetchOutcome.ReauthRequired("Нет сохранённого входа")
 
@@ -185,7 +187,7 @@ class SubscriptionRepository(
         val now = System.currentTimeMillis()
         val connected = getAll().filter {
             it.authMode != AuthMode.NONE && connectors.containsKey(it.provider) &&
-                (!background || isDueInBackground(it, now))
+                (!background || isDueInBackground(it, lastAttemptAt[it.id], now))
         }
         connected.map { account ->
             async { syncAccount(account.id) }
@@ -193,13 +195,16 @@ class SubscriptionRepository(
         QuotaWidgetUpdater.refreshAll(appContext)
     }
 
+    // ponytail: in-memory, so a fresh process may retry Google once early; persist it if that ever matters.
+    private val lastAttemptAt = ConcurrentHashMap<String, Long>()
+
     companion object {
-        // ponytail: Google (Antigravity OAuth) is polled hourly and only while LIVE to keep ToS exposure low; ↻ syncs any time.
         private const val GOOGLE_BACKGROUND_INTERVAL_MS = 55 * 60_000L
 
-        fun isDueInBackground(account: SubscriptionAccount, now: Long): Boolean =
+        /** Google (Antigravity OAuth) is polled at most hourly and never after 401/403, to keep ToS exposure low; ↻ syncs any time. */
+        fun isDueInBackground(account: SubscriptionAccount, lastAttemptAt: Long?, now: Long): Boolean =
             account.provider != ProviderType.GOOGLE_AI_PRO ||
-                (account.syncStatus == SyncStatus.LIVE &&
-                    now - (account.lastSyncedEpochMillis ?: 0L) >= GOOGLE_BACKGROUND_INTERVAL_MS)
+                (account.syncStatus != SyncStatus.REAUTH_REQUIRED &&
+                    now - maxOf(account.lastSyncedEpochMillis ?: 0L, lastAttemptAt ?: 0L) >= GOOGLE_BACKGROUND_INTERVAL_MS)
     }
 }

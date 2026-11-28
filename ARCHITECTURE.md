@@ -78,8 +78,8 @@ UI (Jetpack Compose + Material You)       Glance Widgets (2×2, 4×2, 4×3)
 ### Google AI Pro (`GoogleAiProConnector.kt`, `GoogleLogin.kt`)
 - **Вход:** кнопка **«Войти в Google»** на карточке `GEM-Л1`/`GEM-Л2` → системный браузер (WebView Google блокирует) → выбор аккаунта → редирект на `http://127.0.0.1:<порт>/`, где его ловит само приложение → обмен кода с PKCE. OAuth-клиент — Antigravity (другие клиенты `cloudcode-pa` отклоняет; кастомные схемы редиректа клиент не принимает). `client_id`/`client_secret` берутся из `local.properties` (`antigravity.clientId`, `antigravity.clientSecret`) в `BuildConfig`, в git их нет. Логин Gemini CLI для AI Pro Google закрыл в июне 2026.
 - **Синк:** `refresh_token` → `oauth2.googleapis.com/token` → `POST cloudcode-pa…/v1internal:loadCodeAssist` (`paidTier.name` = «Google AI Pro», проект `aicode-consumers`) → `POST daily-cloudcode-pa…/v1internal:retrieveUserQuotaSummary`. Бакеты группы «Gemini Models»: `gemini-5h` → `5ч`, `gemini-weekly` → `7д` (`remainingFraction`, `resetTime`); группа «Claude and GPT» (`3p-*`) игнорируется.
-- **Риск и частота:** правила Antigravity запрещают сторонний доступ, поэтому фоновый воркер опрашивает Google не чаще раза в час и только в статусе `Live`; `↻` и `↻` виджета обновляют сразу. 403 показывается текстом ошибки Google и фоновый опрос останавливает.
-- **Даты продления** Google One API не отдаёт: кнопка **«Подписки Google»** (у подключённой карточки) открывает Play → Подписки, дату ставим через ✏️.
+- **Риск и частота:** правила Antigravity запрещают сторонний доступ, поэтому фоновый воркер опрашивает Google не чаще раза в час (считая и неудачные попытки), а после 401/403 не опрашивает вовсе: статус «Нужен вход» с текстом ошибки Google. `↻` в приложении и на виджете обновляют сразу.
+- **Меню «Google»** у подключённой карточки: «Сменить аккаунт», «Подписки Google» (Play → Подписки; даты продления Google One API не отдаёт, ставим через ✏️), «Токен / отвязать» (вставка `acp_token.json` или отвязка).
 
 ---
 

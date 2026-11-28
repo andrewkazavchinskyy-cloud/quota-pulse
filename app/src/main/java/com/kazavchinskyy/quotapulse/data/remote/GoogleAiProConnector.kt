@@ -78,7 +78,7 @@ class GoogleAiProConnector(
     }
 
     private fun httpOutcome(code: Int, body: String): QuotaFetchOutcome = when (code) {
-        401 -> QuotaFetchOutcome.ReauthRequired("Вход Google истёк (401) — нажмите «Войти в Google»")
+        401, 403 -> QuotaFetchOutcome.ReauthRequired("Google HTTP $code: ${googleErrorMessage(body)}")
         else -> QuotaFetchOutcome.Failure("Google HTTP $code: ${googleErrorMessage(body)}")
     }
 

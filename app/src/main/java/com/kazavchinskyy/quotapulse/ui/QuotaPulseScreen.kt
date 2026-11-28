@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -535,18 +537,31 @@ private fun SubscriptionTelemetryCard(
                 val openUrl: (String) -> Unit = { url ->
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 }
-                if (account.provider == ProviderType.GOOGLE_AI_PRO && account.syncStatus != SyncStatus.LIVE) {
-                    AssistChip(
-                        onClick = { onGoogleSignIn(openUrl) },
-                        leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Войти в Google") },
-                    )
-                } else if (account.provider == ProviderType.GOOGLE_AI_PRO) {
-                    AssistChip(
-                        onClick = { openUrl("https://play.google.com/store/account/subscriptions") },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Подписки Google") },
-                    )
+                if (account.provider == ProviderType.GOOGLE_AI_PRO) {
+                    val needsLogin = account.authMode == AuthMode.NONE || account.syncStatus == SyncStatus.REAUTH_REQUIRED
+                    var menuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        AssistChip(
+                            onClick = { if (needsLogin) onGoogleSignIn(openUrl) else menuOpen = true },
+                            leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text(if (needsLogin) "Войти в Google" else "Google") },
+                        )
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Сменить аккаунт") },
+                                onClick = { menuOpen = false; onGoogleSignIn(openUrl) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Подписки Google") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
+                                onClick = { menuOpen = false; openUrl("https://play.google.com/store/account/subscriptions") },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Токен / отвязать") },
+                                onClick = { menuOpen = false; onConnect() },
+                            )
+                        }
+                    }
                 } else if (account.provider.supportsLiveSessionSync) {
                     AssistChip(
                         onClick = onConnect,
