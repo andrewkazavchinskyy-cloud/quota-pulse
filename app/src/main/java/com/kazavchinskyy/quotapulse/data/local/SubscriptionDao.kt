@@ -18,9 +18,6 @@ interface SubscriptionDao {
     @Query("SELECT * FROM subscriptions WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): SubscriptionEntity?
 
-    @Query("SELECT COUNT(*) FROM subscriptions")
-    suspend fun count(): Int
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: SubscriptionEntity)
 

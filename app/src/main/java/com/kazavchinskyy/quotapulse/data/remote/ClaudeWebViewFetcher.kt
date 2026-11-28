@@ -91,9 +91,9 @@ object ClaudeWebViewFetcher {
             }
 
             withTimeoutOrNull(TIMEOUT_MS) { deferred.await() }
-                ?: QuotaFetchOutcome.Failure("Таймаут проверки Claude через WebView (Cloudflare)")
+                ?: QuotaFetchOutcome.Failure("Claude check timed out in the WebView")
         } catch (t: Throwable) {
-            QuotaFetchOutcome.Failure("Ошибка WebView Claude: ${t.message}")
+            QuotaFetchOutcome.Failure("Claude WebView error: ${t.message}")
         } finally {
             runCatching {
                 webView?.stopLoading()
@@ -112,7 +112,7 @@ object ClaudeWebViewFetcher {
             val usageJson = root["usage"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val orgInfo = ClaudeConnector.parseChatOrgInfo(orgsJson)
             val parsed: QuotaFetchResult = ClaudeConnector.parseUsageJson(usageJson)
-                ?: return@runCatching QuotaFetchOutcome.Failure("Не удалось разобрать JSON Claude usage")
+                ?: return@runCatching QuotaFetchOutcome.Failure("Couldn't parse Claude usage JSON")
             val billing = ClaudeConnector.parseBilling(
                 root["invoice"]?.jsonPrimitive?.contentOrNull,
                 root["details"]?.jsonPrimitive?.contentOrNull,
@@ -125,7 +125,7 @@ object ClaudeWebViewFetcher {
                     detectedBillingCycle = billing?.second,
                 )
             )
-        }.getOrElse { QuotaFetchOutcome.Failure("Ошибка разбора Claude WebView: ${it.message}") }
+        }.getOrElse { QuotaFetchOutcome.Failure("Couldn't parse the Claude WebView result: ${it.message}") }
     }
 
     private val FETCH_USAGE_JS = """

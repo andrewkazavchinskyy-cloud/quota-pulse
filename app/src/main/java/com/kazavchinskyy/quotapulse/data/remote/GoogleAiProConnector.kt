@@ -52,16 +52,16 @@ class GoogleAiProConnector(
                 )
                 when (code) {
                     200 -> NetworkDefaults.json.parseToJsonElement(body).jsonObject["access_token"]?.jsonPrimitive?.contentOrNull
-                    400, 401 -> return@withContext QuotaFetchOutcome.ReauthRequired("Вход Google отозван (${googleErrorMessage(body)}) — нажмите «Войти в Google»")
+                    400, 401 -> return@withContext QuotaFetchOutcome.ReauthRequired("Google sign-in revoked (${googleErrorMessage(body)}) — tap “Sign in with Google”")
                     else -> return@withContext QuotaFetchOutcome.Failure("Google OAuth HTTP $code")
                 }
             } else {
                 blob?.accessToken ?: raw.takeIf { blob == null && it.isNotEmpty() }
             }
-            val accessToken = freshToken ?: return@withContext QuotaFetchOutcome.ReauthRequired("Нажмите «Войти в Google»")
+            val accessToken = freshToken ?: return@withContext QuotaFetchOutcome.ReauthRequired("Tap “Sign in with Google”")
 
             queryQuota(accessToken, credentials.accountOrOrgId)
-        }.getOrElse { QuotaFetchOutcome.Failure("Сеть Google: ${it.message}") }
+        }.getOrElse { QuotaFetchOutcome.Failure("Google network error: ${it.message}") }
     }
 
     private fun queryQuota(accessToken: String, cachedProject: String?): QuotaFetchOutcome {
@@ -73,7 +73,7 @@ class GoogleAiProConnector(
         val (code, body) = postJson(SUMMARY_URL, """{"project":"$project"}""", accessToken)
         if (code != 200) return httpOutcome(code, body)
         val parsed = parseQuotaSummaryJson(body)
-            ?: return QuotaFetchOutcome.Failure("В ответе Google нет лимитов Gemini")
+            ?: return QuotaFetchOutcome.Failure("Google returned no Gemini limits")
         return QuotaFetchOutcome.Success(parsed.copy(detectedPlanName = info?.tier, updatedAccountOrOrgId = project))
     }
 

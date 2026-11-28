@@ -49,7 +49,7 @@ class RenewalCalculatorTest {
         )
         assertEquals(-3L, days)
         assertEquals(
-            "истек",
+            "expired",
             RenewalCalculator.formatRenewalCompact(days, LocalDate.of(2026, 11, 25)),
         )
     }
@@ -59,7 +59,7 @@ class RenewalCalculatorTest {
         val now = 1_700_000_000_000L
         assertEquals(0, RenewalCalculator.effectiveUsagePercent(87, now - 60_000L, now))
         assertEquals(87, RenewalCalculator.effectiveUsagePercent(87, now + 60_000L, now))
-        assertEquals("сброшен", RenewalCalculator.formatResetCountdown(now - 1_000L, now))
-        assertEquals("1ч 40м", RenewalCalculator.formatResetCountdown(now + 100 * 60_000L, now))
+        assertEquals("reset", RenewalCalculator.formatResetCountdown(now - 1_000L, now))
+        assertEquals("1h 40m", RenewalCalculator.formatResetCountdown(now + 100 * 60_000L, now))
     }
 }

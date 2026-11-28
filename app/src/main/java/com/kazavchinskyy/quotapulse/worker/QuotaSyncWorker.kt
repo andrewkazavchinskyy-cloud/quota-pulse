@@ -21,7 +21,6 @@ class QuotaSyncWorker(
 
     override suspend fun doWork(): Result {
         val repo = (applicationContext as QuotaPulseApp).container.repository
-        repo.ensureSeeded()
         repo.syncAllConnected(background = !inputData.getBoolean(KEY_MANUAL, false))
         return Result.success()
     }

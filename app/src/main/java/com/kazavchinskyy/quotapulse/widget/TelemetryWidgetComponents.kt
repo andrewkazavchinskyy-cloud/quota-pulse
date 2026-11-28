@@ -40,10 +40,10 @@ import com.kazavchinskyy.quotapulse.domain.model.SubscriptionAccount
 import com.kazavchinskyy.quotapulse.domain.model.SyncStatus
 import com.kazavchinskyy.quotapulse.worker.QuotaSyncWorker
 
-enum class WidgetScopeFilter(val labelRu: String) {
-    ALL("Все"),
-    PERSONAL("Лич"),
-    WORK("Раб");
+enum class WidgetScopeFilter(val label: String) {
+    ALL("All"),
+    PERSONAL("Pers"),
+    WORK("Work");
 
     fun next(): WidgetScopeFilter = when (this) {
         ALL -> PERSONAL
@@ -149,15 +149,14 @@ fun TelemetryDualRow(
     val urgentRenewal = days <= 3L
 
     val primaryShortLabel = when (account.provider.primaryWindowLabel) {
-        "5h" -> "5ч"
-        "окно" -> "ок"
-        "квота" -> "кв"
-        else -> "лм"
+        "5h" -> "5h"
+        "window" -> "win"
+        else -> "lim"
     }
     val secondaryShortLabel = when (account.provider.secondaryWindowLabel) {
-        "7d" -> "7д"
-        "месяц" -> "мс"
-        else -> "7д"
+        "7d" -> "7d"
+        "month" -> "mo"
+        else -> "7d"
     }
     val primaryColor = TelemetryColors.forUsage(primaryUsed, account.syncStatus)
     val showPrimaryBar = primaryUsed > 0 || account.primaryResetAtEpochMillis != null || account.secondaryResetAtEpochMillis == null
@@ -194,7 +193,7 @@ fun TelemetryDualRow(
                 if (showResetDetail) {
                     val activeReset = account.primaryResetAtEpochMillis ?: account.secondaryResetAtEpochMillis
                     val subLabel = when {
-                        account.syncStatus == SyncStatus.REAUTH_REQUIRED -> "вход!"
+                        account.syncStatus == SyncStatus.REAUTH_REQUIRED -> "sign in"
                         activeReset != null ->
                             RenewalCalculator.formatResetCountdown(activeReset, nowMillis)
                         else -> account.planName.take(9)
@@ -217,7 +216,7 @@ fun TelemetryDualRow(
 
             Spacer(modifier = GlanceModifier.width(6.dp))
 
-            // Explicitly labeled 5ч + 7д bars with individual percentages
+            // Explicitly labeled 5h + 7d bars with individual percentages
             Column(modifier = GlanceModifier.defaultWeight()) {
                 if (showPrimaryBar) {
                     Row(

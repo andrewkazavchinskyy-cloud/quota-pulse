@@ -89,7 +89,7 @@ fun WebSessionLoginDialog(
         val currentCookie = cm.getCookie(currentUrl).orEmpty()
         val captured = if (domainCookie.length >= currentCookie.length) domainCookie else currentCookie
         if (captured.isBlank()) {
-            captureError = "Куки сессии пока не найдены. Завершите вход в аккаунт и нажмите снова."
+            captureError = "No session cookies yet. Finish signing in, then tap again."
         } else {
             clearWebViewCookies()
             onCredentialsCaptured(
@@ -108,11 +108,11 @@ fun WebSessionLoginDialog(
                     title = {
                         Column {
                             Text(
-                                text = "Вход: ${account.label}",
+                                text = "Sign in: ${account.label}",
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                text = "${account.scope.displayRu} · изолированная сессия",
+                                text = "${account.scope.label} · isolated session",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -120,7 +120,7 @@ fun WebSessionLoginDialog(
                     },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.Close, contentDescription = "Закрыть")
+                            Icon(Icons.Default.Close, contentDescription = "Close")
                         }
                     },
                     actions = {
@@ -132,7 +132,7 @@ fun WebSessionLoginDialog(
                                 },
                                 modifier = Modifier.padding(end = 8.dp),
                             ) {
-                                Text("Отвязать")
+                                Text("Disconnect")
                             }
                         }
                     },
@@ -154,7 +154,7 @@ fun WebSessionLoginDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = captureSession,
                             ) {
-                                Text("Забрать сессию и синхронизировать")
+                                Text("Use this session and sync")
                             }
                         }
                     }
@@ -174,14 +174,14 @@ fun WebSessionLoginDialog(
                         enabled = account.provider.loginUrl.isNotBlank(),
                         shape = SegmentedButtonDefaults.itemShape(0, 2),
                     ) {
-                        Text("Вход в браузере")
+                        Text("Sign in")
                     }
                     SegmentedButton(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         shape = SegmentedButtonDefaults.itemShape(1, 2),
                     ) {
-                        Text("Токен / Cookie")
+                        Text("Token / Cookie")
                     }
                 }
 
@@ -189,7 +189,7 @@ fun WebSessionLoginDialog(
 
                 if (selectedTab == 0 && account.provider.loginUrl.isNotBlank()) {
                     Text(
-                        text = "Войдите в аккаунт (${account.scope.displayRu}), затем нажмите кнопку внизу — сессия зашифруется и очистится из WebView.",
+                        text = "Sign in to your ${account.scope.label.lowercase()} account with email and the one-time code (Google sign-in is blocked inside in-app browsers), then tap the button below. The session is encrypted and cleared from this browser.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -239,11 +239,11 @@ fun WebSessionLoginDialog(
                     ) {
                         Text(
                             text = when (account.provider) {
-                                ProviderType.CLAUDE -> "Вставьте весь JSON из Keychain (Claude Code-credentials — тогда токен обновляется сам!), OAuth-токен (sk-ant-oat...) или sessionKey."
-                                ProviderType.CHATGPT -> "Вставьте accessToken от chatgpt.com/api/auth/session или заголовок Cookie."
-                                ProviderType.GOOGLE_AI_PRO -> "Проще кнопкой «Войти в Google» на карточке. Здесь можно вставить ~/.gemini/antigravity-acp/acp_token.json — подтянутся лимиты Gemini 5ч и неделя."
-                                ProviderType.OPENROUTER -> "Вставьте API-ключ OpenRouter (sk-or-v1-...)."
-                                else -> "Вставьте заголовок Cookie или Bearer-токен для этого аккаунта."
+                                ProviderType.CLAUDE -> "Advanced: paste the Claude Code credentials JSON (macOS Keychain item Claude Code-credentials; the token then refreshes itself), an OAuth token (sk-ant-oat…) or a sessionKey."
+                                ProviderType.CHATGPT -> "Advanced: paste the accessToken from chatgpt.com/api/auth/session or a Cookie header."
+                                ProviderType.GOOGLE_AI_PRO -> "Easier: use “Sign in with Google” on the card. Advanced: paste ~/.gemini/antigravity-acp/acp_token.json to load Gemini 5h and weekly limits."
+                                ProviderType.OPENROUTER -> "Paste your OpenRouter API key (sk-or-v1-…)."
+                                else -> "Paste a Cookie header or Bearer token for this account."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -255,7 +255,7 @@ fun WebSessionLoginDialog(
                             label = {
                                 Text(
                                     if (account.provider == ProviderType.OPENROUTER) "API Key"
-                                    else "OAuth / Bearer Token (опционально)"
+                                    else "OAuth / Bearer token (optional)"
                                 )
                             },
                             singleLine = true,
@@ -266,7 +266,7 @@ fun WebSessionLoginDialog(
                             OutlinedTextField(
                                 value = manualCookie,
                                 onValueChange = { manualCookie = it },
-                                label = { Text("Cookie Header (опционально)") },
+                                label = { Text("Cookie header (optional)") },
                                 minLines = 2,
                                 maxLines = 4,
                                 modifier = Modifier.fillMaxWidth(),
@@ -296,7 +296,7 @@ fun WebSessionLoginDialog(
                                     onDismiss()
                                 },
                             ) {
-                                Text("Сохранить и проверить")
+                                Text("Save and check")
                             }
                         }
                     }

@@ -163,7 +163,7 @@ fun QuotaPulseScreen(viewModel: QuotaPulseViewModel) {
                             ),
                         )
                         Text(
-                            text = "${state.accounts.size} подписок · виджеты 2×2 · 4×2 · 4×3",
+                            text = "${state.accounts.size} subscriptions · widgets 2×2 · 4×2 · 4×3",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -174,7 +174,7 @@ fun QuotaPulseScreen(viewModel: QuotaPulseViewModel) {
                         if (state.isSyncing) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Default.Refresh, contentDescription = "Обновить все")
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh all")
                         }
                     }
                 },
@@ -182,7 +182,7 @@ fun QuotaPulseScreen(viewModel: QuotaPulseViewModel) {
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { showAddDialog = true }) {
-                Icon(Icons.Default.Add, contentDescription = "Добавить подписку")
+                Icon(Icons.Default.Add, contentDescription = "Add subscription")
             }
         },
     ) { innerPadding ->
@@ -217,9 +217,20 @@ fun QuotaPulseScreen(viewModel: QuotaPulseViewModel) {
                         FilterChip(
                             selected = state.filter == scopeFilter,
                             onClick = { viewModel.setFilter(scopeFilter) },
-                            label = { Text("${scopeFilter.labelRu} ($count)") },
+                            label = { Text("${scopeFilter.label} ($count)") },
                         )
                     }
+                }
+            }
+
+            if (state.accounts.isEmpty()) {
+                item {
+                    Text(
+                        text = "No subscriptions yet. Tap + to add Claude, ChatGPT, Grok, Google AI Pro or any other plan, then tap Sign in on its card.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
                 }
             }
 
@@ -270,7 +281,7 @@ private fun SummaryTelemetryHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = String.format(Locale.US, "$%.2f / мес", monthlyTotalUsd),
+                    text = String.format(Locale.US, "$%.2f / mo", monthlyTotalUsd),
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -295,12 +306,12 @@ private fun SummaryTelemetryHeader(
             if (soonest != null && soonestDays != null) {
                 val urgent = soonestDays <= 3L
                 Text(
-                    text = "Ближайшая дата: ${soonest.label} (${soonest.scope.displayRu}) — " +
+                    text = "Next: ${soonest.label} (${soonest.scope.label}) — " +
                         when {
-                            soonestDays < 0L -> "истекла"
-                            soonestDays == 0L -> "сегодня"
-                            soonestDays == 1L -> "завтра"
-                            else -> "через ${soonestDays} дн"
+                            soonestDays < 0L -> "expired"
+                            soonestDays == 0L -> "today"
+                            soonestDays == 1L -> "tomorrow"
+                            else -> "in ${soonestDays} days"
                         },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (urgent) StatusPalette.Hot else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -320,7 +331,7 @@ private fun SummaryTelemetryHeader(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "На экран:",
+                    text = "Add to home:",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -416,7 +427,7 @@ private fun SubscriptionTelemetryCard(
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        text = "${account.scope.displayRu} · ${String.format(Locale.US, "$%.2f", account.priceUsd)}",
+                        text = "${account.scope.label} · ${String.format(Locale.US, "$%.2f", account.priceUsd)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -431,7 +442,7 @@ private fun SubscriptionTelemetryCard(
                     },
                 ) {
                     Text(
-                        text = account.syncStatus.labelRu,
+                        text = account.syncStatus.label,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = when (account.syncStatus) {
@@ -452,11 +463,11 @@ private fun SubscriptionTelemetryCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "${account.provider.primaryWindowLabel}: ${primaryUsed}% занято (${100 - primaryUsed}% своб.)",
+                            text = "${account.provider.primaryWindowLabel}: ${primaryUsed}% used (${100 - primaryUsed}% left)",
                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
                         )
                         Text(
-                            text = "сброс: ${RenewalCalculator.formatResetCountdown(account.primaryResetAtEpochMillis, nowMillis)}",
+                            text = "resets: ${RenewalCalculator.formatResetCountdown(account.primaryResetAtEpochMillis, nowMillis)}",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -484,7 +495,7 @@ private fun SubscriptionTelemetryCard(
                             text = if (showPrimaryInCard) {
                                 "${account.provider.secondaryWindowLabel}: ${secondaryUsed}%"
                             } else {
-                                "${account.provider.secondaryWindowLabel}: ${secondaryUsed}% занято (${100 - secondaryUsed}% своб.)"
+                                "${account.provider.secondaryWindowLabel}: ${secondaryUsed}% used (${100 - secondaryUsed}% left)"
                             },
                             style = (if (showPrimaryInCard) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
                                 .copy(fontFamily = FontFamily.Monospace),
@@ -492,7 +503,7 @@ private fun SubscriptionTelemetryCard(
                         )
                         if (account.secondaryResetAtEpochMillis != null) {
                             Text(
-                                text = "сброс: ${RenewalCalculator.formatResetCountdown(account.secondaryResetAtEpochMillis, nowMillis)}",
+                                text = "resets: ${RenewalCalculator.formatResetCountdown(account.secondaryResetAtEpochMillis, nowMillis)}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -544,20 +555,20 @@ private fun SubscriptionTelemetryCard(
                         AssistChip(
                             onClick = { if (needsLogin) onGoogleSignIn(openUrl) else menuOpen = true },
                             leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text(if (needsLogin) "Войти в Google" else "Google") },
+                            label = { Text(if (needsLogin) "Sign in with Google" else "Google") },
                         )
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("Сменить аккаунт") },
+                                text = { Text("Switch account") },
                                 onClick = { menuOpen = false; onGoogleSignIn(openUrl) },
                             )
                             DropdownMenuItem(
-                                text = { Text("Подписки Google") },
+                                text = { Text("Google subscriptions") },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
                                 onClick = { menuOpen = false; openUrl("https://play.google.com/store/account/subscriptions") },
                             )
                             DropdownMenuItem(
-                                text = { Text("Токен / отвязать") },
+                                text = { Text("Token / disconnect") },
                                 onClick = { menuOpen = false; onConnect() },
                             )
                         }
@@ -566,22 +577,22 @@ private fun SubscriptionTelemetryCard(
                     AssistChip(
                         onClick = onConnect,
                         leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text(if (account.authMode == AuthMode.NONE) "Подключить" else "Вход") },
+                        label = { Text(if (account.authMode == AuthMode.NONE) "Connect" else "Sign in") },
                     )
                 }
                 AssistChip(
                     onClick = onQuickQuota,
                     leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Квота") },
+                    label = { Text("Quota") },
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 if (account.authMode != AuthMode.NONE && account.provider.supportsLiveSessionSync) {
                     IconButton(onClick = onSyncOne) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Обновить")
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                     }
                 }
                 IconButton(onClick = onEdit) {
-                    Icon(Icons.Default.Edit, contentDescription = "Редактировать")
+                    Icon(Icons.Default.Edit, contentDescription = "Edit")
                 }
             }
         }

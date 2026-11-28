@@ -43,14 +43,14 @@ class ChatGptConnector(
         if (token.isEmpty() && cookie.isNotEmpty()) {
             val session = refreshSessionToken(cookie)
             if (session == null) {
-                return@withContext QuotaFetchOutcome.ReauthRequired("Сессия ChatGPT истекла — обновите вход")
+                return@withContext QuotaFetchOutcome.ReauthRequired("ChatGPT session expired — sign in again")
             }
             token = session.first
             if (accountId.isNullOrBlank()) accountId = session.second
         }
 
         if (token.isEmpty()) {
-            return@withContext QuotaFetchOutcome.ReauthRequired("Войдите в ChatGPT для получения квот")
+            return@withContext QuotaFetchOutcome.ReauthRequired("Sign in to ChatGPT to load quotas")
         }
 
         var outcome = fetchAll(token, accountId, cookie)
@@ -127,7 +127,7 @@ class ChatGptConnector(
                             subscriptionsBody = subBody,
                             accountsCheckBody = accountsCheckBody,
                             preferredAccountId = resolvedAccountId,
-                        ) ?: return@use QuotaFetchOutcome.Failure("Не удалось разобрать JSON ChatGPT usage")
+                        ) ?: return@use QuotaFetchOutcome.Failure("Couldn't parse ChatGPT usage JSON")
 
                         QuotaFetchOutcome.Success(
                             parsed.copy(
@@ -136,11 +136,11 @@ class ChatGptConnector(
                             )
                         )
                     }
-                    401, 403 -> QuotaFetchOutcome.ReauthRequired("Токен ChatGPT истёк (${resp.code})")
+                    401, 403 -> QuotaFetchOutcome.ReauthRequired("ChatGPT token expired (${resp.code})")
                     else -> QuotaFetchOutcome.Failure("ChatGPT HTTP ${resp.code}")
                 }
             }
-        }.getOrElse { QuotaFetchOutcome.Failure("Сеть ChatGPT: ${it.message}") }
+        }.getOrElse { QuotaFetchOutcome.Failure("ChatGPT network error: ${it.message}") }
     }
 
     private fun getJsonBestEffort(

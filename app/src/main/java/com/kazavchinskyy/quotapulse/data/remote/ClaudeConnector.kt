@@ -99,7 +99,7 @@ class ClaudeConnector(
             return@withContext fetchViaWebSession(effectiveCookie, credentials.accountOrOrgId)
         }
 
-        QuotaFetchOutcome.ReauthRequired("Войдите в Claude или вставьте OAuth-токен / sessionKey")
+        QuotaFetchOutcome.ReauthRequired("Sign in to Claude")
     }
 
     private fun fetchViaOAuthWithFallback(
@@ -121,18 +121,18 @@ class ClaudeConnector(
                 when (resp.code) {
                     200 -> {
                         val parsed = parseUsageJson(body)
-                            ?: return@use QuotaFetchOutcome.Failure("Не удалось разобрать JSON Claude OAuth")
+                            ?: return@use QuotaFetchOutcome.Failure("Couldn't parse Claude OAuth JSON")
                         QuotaFetchOutcome.Success(
                             parsed.copy(detectedPlanName = detectedPlan ?: parsed.detectedPlanName)
                         )
                     }
-                    401 -> QuotaFetchOutcome.ReauthRequired("Токен Claude истёк (401) — обновите JSON из Keychain")
-                    403 -> QuotaFetchOutcome.Failure("Claude отклонил проверку (403) — повторит позже")
+                    401 -> QuotaFetchOutcome.ReauthRequired("Claude token expired (401) — paste fresh credentials")
+                    403 -> QuotaFetchOutcome.Failure("Claude refused the check (403) — will retry")
                     429 -> null // trigger unified rate-limit header fallback via /v1/messages
                     else -> QuotaFetchOutcome.Failure("Claude OAuth HTTP ${resp.code}")
                 }
             }
-        }.getOrElse { return QuotaFetchOutcome.Failure("Сеть Claude: ${it.message}") }
+        }.getOrElse { return QuotaFetchOutcome.Failure("Claude network error: ${it.message}") }
 
         if (firstAttempt != null) return firstAttempt
 
@@ -164,12 +164,12 @@ class ClaudeConnector(
                     )
                 }
                 when (resp.code) {
-                    401 -> QuotaFetchOutcome.ReauthRequired("Токен Claude истёк (401)")
-                    403, 429 -> QuotaFetchOutcome.Failure("Лимит проверок Claude (${resp.code}) — повторю автоматически")
+                    401 -> QuotaFetchOutcome.ReauthRequired("Claude token expired (401)")
+                    403, 429 -> QuotaFetchOutcome.Failure("Claude rate-limited the check (${resp.code}) — will retry")
                     else -> QuotaFetchOutcome.Failure("Claude probe HTTP ${resp.code}")
                 }
             }
-        }.getOrElse { QuotaFetchOutcome.Failure("Сеть Claude probe: ${it.message}") }
+        }.getOrElse { QuotaFetchOutcome.Failure("Claude probe network error: ${it.message}") }
     }
 
     private fun refreshOAuthToken(refreshToken: String): Pair<String, String?>? {
@@ -206,13 +206,13 @@ class ClaudeConnector(
             val orgInfo = runCatching {
                 client.newCall(orgReq).execute().use { resp ->
                     if (resp.code == 401) {
-                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Сессия Claude истекла (401)")
+                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Claude session expired (401)")
                     }
                     if (resp.code == 403) {
                         if (appContext != null) {
                             return@fetchViaWebSession ClaudeWebViewFetcher.fetchUsage(appContext, cookie)
                         }
-                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Cloudflare заблокировал Cookie (403)")
+                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Cloudflare blocked the session (403)")
                     }
                     if (!resp.isSuccessful) {
                         return@fetchViaWebSession QuotaFetchOutcome.Failure("Claude org HTTP ${resp.code}")
@@ -220,11 +220,11 @@ class ClaudeConnector(
                     parseChatOrgInfo(resp.body?.string().orEmpty())
                 }
             }.getOrElse {
-                return QuotaFetchOutcome.Failure("Сеть Claude org: ${it.message}")
+                return QuotaFetchOutcome.Failure("Claude network error (organizations): ${it.message}")
             }
 
             detectedPlan = orgInfo?.second
-            orgInfo?.first ?: return QuotaFetchOutcome.ReauthRequired("Не найдена организация Claude — обновите вход")
+            orgInfo?.first ?: return QuotaFetchOutcome.ReauthRequired("No Claude organization found — sign in again")
         }
 
         val usageReq = Request.Builder()
@@ -241,7 +241,7 @@ class ClaudeConnector(
                 when (resp.code) {
                     200 -> {
                         val parsed = parseUsageJson(body)
-                            ?: return@use QuotaFetchOutcome.Failure("Не удалось разобрать JSON Claude usage")
+                            ?: return@use QuotaFetchOutcome.Failure("Couldn't parse Claude usage JSON")
                         val billing = parseBilling(
                             getOrNull(cookie, "https://claude.ai/api/stripe/$orgId/upcoming_invoice"),
                             getOrNull(cookie, "https://claude.ai/api/organizations/$orgId/subscription_details"),
@@ -255,18 +255,18 @@ class ClaudeConnector(
                             )
                         )
                     }
-                    401 -> QuotaFetchOutcome.ReauthRequired("Сессия Claude истекла (401)")
+                    401 -> QuotaFetchOutcome.ReauthRequired("Claude session expired (401)")
                     403 -> {
                         if (appContext != null) {
                             ClaudeWebViewFetcher.fetchUsage(appContext, cookie)
                         } else {
-                            QuotaFetchOutcome.ReauthRequired("Cloudflare заблокировал Cookie (403)")
+                            QuotaFetchOutcome.ReauthRequired("Cloudflare blocked the session (403)")
                         }
                     }
                     else -> QuotaFetchOutcome.Failure("Claude usage HTTP ${resp.code}")
                 }
             }
-        }.getOrElse { QuotaFetchOutcome.Failure("Сеть Claude: ${it.message}") }
+        }.getOrElse { QuotaFetchOutcome.Failure("Claude network error: ${it.message}") }
     }
 
     private fun getOrNull(cookie: String, url: String): String? = runCatching {
@@ -381,7 +381,7 @@ class ClaudeConnector(
 
         fun webSessionErrorOutcome(status: Int, body: String): QuotaFetchOutcome =
             if (status == 401 || "account_session_invalid" in body) {
-                QuotaFetchOutcome.ReauthRequired("Сессия Claude истекла — войдите заново")
+                QuotaFetchOutcome.ReauthRequired("Claude session expired — sign in again")
             } else {
                 QuotaFetchOutcome.Failure("Claude HTTP $status: ${body.take(120)}")
             }

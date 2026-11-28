@@ -37,7 +37,7 @@ class GrokConnector(
     ): QuotaFetchOutcome = withContext(Dispatchers.IO) {
         val cookie = credentials.cookieHeader?.trim().orEmpty()
         if (cookie.isEmpty()) {
-            return@withContext QuotaFetchOutcome.ReauthRequired("Войдите в Grok для получения лимитов")
+            return@withContext QuotaFetchOutcome.ReauthRequired("Sign in to Grok to load limits")
         }
 
         val subsBody = fetchSubscriptionsBestEffort(cookie)
@@ -48,7 +48,7 @@ class GrokConnector(
 
         val chosen = when {
             grok4Resp is RateLimitHttp.AuthError && grok3Resp is RateLimitHttp.AuthError ->
-                return@withContext QuotaFetchOutcome.ReauthRequired("Сессия Grok истекла (${grok4Resp.code})")
+                return@withContext QuotaFetchOutcome.ReauthRequired("Grok session expired (${grok4Resp.code})")
             grok4Resp is RateLimitHttp.Ok && grok3Resp is RateLimitHttp.Ok -> {
                 val r4 = parseRateLimitsJson(grok4Resp.body, subsBody)
                 val r3 = parseRateLimitsJson(grok3Resp.body, subsBody)
@@ -68,7 +68,7 @@ class GrokConnector(
         if (chosen != null) {
             QuotaFetchOutcome.Success(chosen)
         } else {
-            QuotaFetchOutcome.Failure("Не удалось разобрать JSON Grok")
+            QuotaFetchOutcome.Failure("Couldn't parse Grok JSON")
         }
     }
 
@@ -101,7 +101,7 @@ class GrokConnector(
                     else -> RateLimitHttp.Error("Grok HTTP ${resp.code}")
                 }
             }
-        }.getOrElse { RateLimitHttp.Error("Сеть Grok: ${it.message}") }
+        }.getOrElse { RateLimitHttp.Error("Grok network error: ${it.message}") }
     }
 
     private fun fetchSubscriptionsBestEffort(cookie: String): String? {

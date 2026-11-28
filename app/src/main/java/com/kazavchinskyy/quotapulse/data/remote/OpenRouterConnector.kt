@@ -26,7 +26,7 @@ class OpenRouterConnector(
     ): QuotaFetchOutcome = withContext(Dispatchers.IO) {
         val key = credentials.apiKey?.trim().orEmpty().ifEmpty { credentials.accessToken?.trim().orEmpty() }
         if (key.isEmpty()) {
-            return@withContext QuotaFetchOutcome.ReauthRequired("Добавьте API-ключ OpenRouter")
+            return@withContext QuotaFetchOutcome.ReauthRequired("Add your OpenRouter API key")
         }
 
         val req = Request.Builder()
@@ -42,14 +42,14 @@ class OpenRouterConnector(
                 when (resp.code) {
                     200 -> {
                         val parsed = parseKeyUsageJson(body)
-                            ?: return@use QuotaFetchOutcome.Failure("Не удалось разобрать JSON OpenRouter")
+                            ?: return@use QuotaFetchOutcome.Failure("Couldn't parse OpenRouter JSON")
                         QuotaFetchOutcome.Success(parsed)
                     }
-                    401, 403 -> QuotaFetchOutcome.ReauthRequired("Ключ OpenRouter недействителен (${resp.code})")
+                    401, 403 -> QuotaFetchOutcome.ReauthRequired("OpenRouter key rejected (${resp.code})")
                     else -> QuotaFetchOutcome.Failure("OpenRouter HTTP ${resp.code}")
                 }
             }
-        }.getOrElse { QuotaFetchOutcome.Failure("Сеть OpenRouter: ${it.message}") }
+        }.getOrElse { QuotaFetchOutcome.Failure("OpenRouter network error: ${it.message}") }
     }
 
     companion object {

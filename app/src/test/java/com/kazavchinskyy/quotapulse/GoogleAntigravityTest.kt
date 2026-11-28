@@ -122,7 +122,7 @@ class GoogleAntigravityTest {
     }
 
     private fun account(provider: ProviderType, status: SyncStatus, lastSynced: Long?) = SubscriptionAccount(
-        id = "a", provider = provider, label = "a", shortTag = "Л1", planName = "", scope = AccountScope.PERSONAL,
+        id = "a", provider = provider, label = "a", shortTag = "P1", planName = "", scope = AccountScope.PERSONAL,
         billingCycle = BillingCycle.MONTHLY, priceUsd = 0.0, renewsAtEpochMillis = 0, autoRenew = true,
         reminderDaysBefore = 3, authMode = AuthMode.OAUTH_TOKEN, syncStatus = status, lastError = null,
         primaryUsedPercent = 0, primaryResetAtEpochMillis = null, secondaryUsedPercent = null,

@@ -1,7 +1,6 @@
 package com.kazavchinskyy.quotapulse.data
 
 import android.content.Context
-import com.kazavchinskyy.quotapulse.data.local.QuotaPulseDatabase
 import com.kazavchinskyy.quotapulse.data.local.SubscriptionDao
 import com.kazavchinskyy.quotapulse.data.local.SubscriptionEntity
 import com.kazavchinskyy.quotapulse.data.remote.ChatGptConnector
@@ -48,13 +47,6 @@ class SubscriptionRepository(
     suspend fun getById(id: String): SubscriptionAccount? =
         dao.getById(id)?.toDomain()
 
-    suspend fun ensureSeeded() {
-        if (dao.count() == 0) {
-            dao.upsertAll(QuotaPulseDatabase.defaultStarterSubscriptions())
-            QuotaWidgetUpdater.refreshAll(appContext)
-        }
-    }
-
     suspend fun upsert(account: SubscriptionAccount) {
         dao.upsert(SubscriptionEntity.fromDomain(account))
         QuotaWidgetUpdater.refreshAll(appContext)
@@ -93,7 +85,7 @@ class SubscriptionRepository(
         credentials: AccountCredentials,
     ): QuotaFetchOutcome {
         val current = dao.getById(accountId)?.toDomain()
-            ?: return QuotaFetchOutcome.Failure("Аккаунт не найден")
+            ?: return QuotaFetchOutcome.Failure("Account not found")
 
         credentialStore.save(accountId, credentials)
         dao.upsert(
@@ -121,10 +113,10 @@ class SubscriptionRepository(
 
     suspend fun syncAccount(accountId: String): QuotaFetchOutcome {
         val account = dao.getById(accountId)?.toDomain()
-            ?: return QuotaFetchOutcome.Failure("Аккаунт не найден")
+            ?: return QuotaFetchOutcome.Failure("Account not found")
         lastAttemptAt[accountId] = System.currentTimeMillis()
         val connector = connectors[account.provider] ?: return QuotaFetchOutcome.Unsupported
-        val creds = credentialStore.read(accountId) ?: return QuotaFetchOutcome.ReauthRequired("Нет сохранённого входа")
+        val creds = credentialStore.read(accountId) ?: return QuotaFetchOutcome.ReauthRequired("Not signed in")
 
         val outcome = connector.fetch(account, creds)
         val now = System.currentTimeMillis()

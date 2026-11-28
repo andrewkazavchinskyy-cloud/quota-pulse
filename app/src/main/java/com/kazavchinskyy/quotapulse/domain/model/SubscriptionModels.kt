@@ -1,11 +1,11 @@
 package com.kazavchinskyy.quotapulse.domain.model
 
 enum class AccountScope(
-    val displayRu: String,
+    val label: String,
     val shortBadge: String,
 ) {
-    PERSONAL("Личная", "Л"),
-    WORK("Рабочая", "Р");
+    PERSONAL("Personal", "P"),
+    WORK("Work", "W");
 
     companion object {
         fun fromName(name: String): AccountScope =
@@ -14,11 +14,11 @@ enum class AccountScope(
 }
 
 enum class BillingCycle(
-    val displayRu: String,
+    val label: String,
 ) {
-    MONTHLY("Ежемесячно"),
-    YEARLY("Ежегодно"),
-    ONE_TIME("Разовая / без продления");
+    MONTHLY("Monthly"),
+    YEARLY("Yearly"),
+    ONE_TIME("One-time / no renewal");
 
     companion object {
         fun fromName(name: String): BillingCycle =
@@ -38,11 +38,11 @@ enum class AuthMode {
     }
 }
 
-enum class SyncStatus(val labelRu: String) {
-    MANUAL("Вручную"),
+enum class SyncStatus(val label: String) {
+    MANUAL("Manual"),
     LIVE("Live"),
-    REAUTH_REQUIRED("Нужен вход"),
-    ERROR("Ошибка синка");
+    REAUTH_REQUIRED("Sign in needed"),
+    ERROR("Sync error");
 
     companion object {
         fun fromName(name: String): SyncStatus =

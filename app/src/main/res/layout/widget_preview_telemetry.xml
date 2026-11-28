@@ -20,7 +20,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:fontFamily="monospace"
-        android:text="● CLD-Л   22%  |  14д"
+        android:text="● CLD-P   22%  |  14d"
         android:textColor="#34D399"
         android:textSize="11sp" />
 
@@ -29,7 +29,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="5dp"
         android:fontFamily="monospace"
-        android:text="● CLD-Р   88%  |   2д"
+        android:text="● CLD-W   88%  |   2d"
         android:textColor="#F87171"
         android:textSize="11sp" />
 
@@ -38,7 +38,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="5dp"
         android:fontFamily="monospace"
-        android:text="● GPT-Р   35%  |   5д"
+        android:text="● GPT-W   35%  |   5d"
         android:textColor="#34D399"
         android:textSize="11sp" />
 
@@ -47,7 +47,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="5dp"
         android:fontFamily="monospace"
-        android:text="● GRK-Л   48%  |   9д"
+        android:text="● GRK-P   48%  |   9d"
         android:textColor="#FBBF24"
         android:textSize="11sp" />
 </LinearLayout>

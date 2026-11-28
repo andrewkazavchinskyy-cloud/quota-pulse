@@ -21,8 +21,8 @@ class SignInKeepAliveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = NotificationCompat.Builder(this, RenewalReminderWorker.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Вход Google")
-            .setContentText("QuotaPulse ждёт возврат из браузера")
+            .setContentTitle("Google sign-in")
+            .setContentText("QuotaPulse is waiting for the browser")
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

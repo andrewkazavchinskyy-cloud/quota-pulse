@@ -63,7 +63,7 @@ class GoogleLogin private constructor(
                 val page = when {
                     result == null -> "QuotaPulse"
                     result.isSuccess -> SUCCESS_PAGE
-                    else -> "<h2>Вход не выполнен</h2><p>Вернитесь в QuotaPulse.</p>"
+                    else -> "<h2>Sign-in failed</h2><p>Return to QuotaPulse.</p>"
                 }
                 val body = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>" +
                     "<body style='font-family:sans-serif;padding:24px'>$page</body>"
@@ -92,8 +92,8 @@ class GoogleLogin private constructor(
             val root = NetworkDefaults.json.parseToJsonElement(body).jsonObject
             fun field(name: String) = root[name]?.jsonPrimitive?.contentOrNull
             return GoogleTokens(
-                accessToken = checkNotNull(field("access_token")) { "Google не выдал access token" },
-                refreshToken = checkNotNull(field("refresh_token")) { "Google не выдал refresh token" },
+                accessToken = checkNotNull(field("access_token")) { "Google returned no access token" },
+                refreshToken = checkNotNull(field("refresh_token")) { "Google returned no refresh token" },
                 email = emailFromIdToken(field("id_token")),
             )
         }
@@ -105,9 +105,9 @@ class GoogleLogin private constructor(
         private const val SCOPES = "https://www.googleapis.com/auth/cloud-platform " +
             "https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/aicode openid"
         private const val TIMEOUT_MS = 5 * 60_000
-        private const val SUCCESS_PAGE = "<h2>Google подключён</h2><p>Можно вернуться в QuotaPulse.</p>" +
+        private const val SUCCESS_PAGE = "<h2>Google connected</h2><p>You can return to QuotaPulse.</p>" +
             "<p><a href='intent://#Intent;package=com.kazavchinskyy.quotapulse;action=android.intent.action.MAIN;" +
-            "category=android.intent.category.LAUNCHER;end'>Открыть QuotaPulse</a></p>"
+            "category=android.intent.category.LAUNCHER;end'>Open QuotaPulse</a></p>"
 
         val isConfigured: Boolean
             get() = BuildConfig.ANTIGRAVITY_CLIENT_ID.isNotBlank() && BuildConfig.ANTIGRAVITY_CLIENT_SECRET.isNotBlank()
@@ -129,7 +129,7 @@ class GoogleLogin private constructor(
             val error = params["error"]
             return when {
                 code == null && error == null -> null
-                params["state"] != expectedState -> Result.failure(IllegalStateException("неверный state"))
+                params["state"] != expectedState -> Result.failure(IllegalStateException("state mismatch"))
                 error != null -> Result.failure(IllegalStateException(error))
                 else -> Result.success(code!!)
             }
