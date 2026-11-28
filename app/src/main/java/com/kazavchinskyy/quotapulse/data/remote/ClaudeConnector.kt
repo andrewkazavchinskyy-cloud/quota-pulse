@@ -11,14 +11,21 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import kotlin.math.roundToInt
 
 /**
  * Fetches Claude Pro / Max 5h + 7d quota utilization via:
- * 1) Official OAuth usage endpoint: GET https://api.anthropic.com/api/oauth/usage
- * 2) Isolated web session cookie: GET https://claude.ai/api/organizations/{orgId}/usage
+ * 1) OAuth usage endpoint: GET https://api.anthropic.com/api/oauth/usage
+ * 2) Automatic fallback on HTTP 429: 1-token Haiku probe to POST https://api.anthropic.com/v1/messages
+ *    reading real-time `anthropic-ratelimit-unified-5h-utilization` & `7d-utilization` headers
+ * 3) Auto-refresh via console.anthropic.com/v1/oauth/token when a refreshToken is available
+ * 4) Isolated web session cookie (`sessionKey=sk-ant-sid...`): claude.ai/api/organizations/{orgId}/usage
+ *    (Also auto-detects if a user pasted `sk-ant-sid...` or Claude Code JSON into the token field!)
  */
 class ClaudeConnector(
     private val client: OkHttpClient = NetworkDefaults.httpClient,
@@ -28,58 +35,161 @@ class ClaudeConnector(
         account: SubscriptionAccount,
         credentials: AccountCredentials,
     ): QuotaFetchOutcome = withContext(Dispatchers.IO) {
-        val oauthToken = credentials.accessToken?.trim().orEmpty()
-        val cookie = credentials.cookieHeader?.trim().orEmpty()
+        val rawToken = credentials.accessToken?.trim().orEmpty()
+        val rawCookie = credentials.cookieHeader?.trim().orEmpty()
+
+        // Auto-detect if user pasted the entire Claude Code keychain JSON into the token box
+        val parsedBlob = if (rawToken.startsWith("{")) parseKeychainJson(rawToken) else null
+        var oauthToken = parsedBlob?.accessToken ?: rawToken
+        var refreshToken = parsedBlob?.refreshToken ?: credentials.refreshToken?.trim()
+        val detectedPlanFromBlob = parsedBlob?.planName
+
+        // Auto-detect if user accidentally pasted a web sessionKey (sk-ant-sid...) into the OAuth Token box
+        val effectiveCookie = when {
+            rawCookie.isNotEmpty() -> normalizeSessionCookie(rawCookie)
+            oauthToken.startsWith("sk-ant-sid") || oauthToken.contains("sessionKey=") -> {
+                val c = normalizeSessionCookie(oauthToken)
+                oauthToken = ""
+                c
+            }
+            else -> ""
+        }
 
         if (oauthToken.isNotEmpty()) {
-            val oauthOutcome = fetchViaOAuth(oauthToken)
-            if (oauthOutcome is QuotaFetchOutcome.Success || cookie.isEmpty()) {
-                return@withContext oauthOutcome
+            var outcome = fetchViaOAuthWithFallback(oauthToken, detectedPlanFromBlob)
+
+            // If 401 and we have a refreshToken, refresh automatically and retry once
+            if (outcome is QuotaFetchOutcome.ReauthRequired && !refreshToken.isNullOrBlank()) {
+                val refreshed = refreshOAuthToken(refreshToken)
+                if (refreshed != null) {
+                    oauthToken = refreshed.first
+                    refreshToken = refreshed.second ?: refreshToken
+                    outcome = fetchViaOAuthWithFallback(oauthToken, detectedPlanFromBlob)
+                    if (outcome is QuotaFetchOutcome.Success) {
+                        return@withContext QuotaFetchOutcome.Success(
+                            outcome.result.copy(
+                                updatedAccessToken = oauthToken,
+                                updatedRefreshToken = refreshToken,
+                            )
+                        )
+                    }
+                }
             }
-            // If OAuth is throttled (429) or expired and we also have a web cookie, fall back cleanly.
-            return@withContext fetchViaWebSession(cookie, credentials.accountOrOrgId)
+
+            if (outcome is QuotaFetchOutcome.Success) {
+                val res = outcome.result
+                return@withContext QuotaFetchOutcome.Success(
+                    res.copy(
+                        updatedAccessToken = if (parsedBlob != null) oauthToken else res.updatedAccessToken,
+                        updatedRefreshToken = if (parsedBlob != null) refreshToken else res.updatedRefreshToken,
+                    )
+                )
+            }
+
+            if (effectiveCookie.isNotEmpty()) {
+                return@withContext fetchViaWebSession(effectiveCookie, credentials.accountOrOrgId)
+            }
+            return@withContext outcome
         }
 
-        if (cookie.isNotEmpty()) {
-            val normalizedCookie = if (cookie.startsWith("sk-ant-sid") && !cookie.contains("=")) {
-                "sessionKey=$cookie"
-            } else {
-                cookie
-            }
-            return@withContext fetchViaWebSession(normalizedCookie, credentials.accountOrOrgId)
+        if (effectiveCookie.isNotEmpty()) {
+            return@withContext fetchViaWebSession(effectiveCookie, credentials.accountOrOrgId)
         }
 
-        QuotaFetchOutcome.ReauthRequired("Войдите в Claude или вставьте OAuth-токен")
+        QuotaFetchOutcome.ReauthRequired("Войдите в Claude или вставьте OAuth-токен / sessionKey")
     }
 
-    private fun fetchViaOAuth(token: String): QuotaFetchOutcome {
+    private fun fetchViaOAuthWithFallback(
+        token: String,
+        detectedPlan: String?,
+    ): QuotaFetchOutcome {
         val req = Request.Builder()
             .url("https://api.anthropic.com/api/oauth/usage")
             .header("Authorization", "Bearer $token")
-            .header("anthropic-beta", "oauth-2025-04-20")
+            .header("anthropic-beta", OAUTH_BETA_HEADER)
             .header("Accept", "application/json")
-            .header("User-Agent", "claude-code/2.1.0")
+            .header("User-Agent", CLAUDE_CODE_UA)
             .get()
             .build()
 
-        return runCatching {
+        val firstAttempt = runCatching {
             client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 when (resp.code) {
                     200 -> {
                         val parsed = parseUsageJson(body)
                             ?: return@use QuotaFetchOutcome.Failure("Не удалось разобрать JSON Claude OAuth")
-                        QuotaFetchOutcome.Success(parsed)
+                        QuotaFetchOutcome.Success(
+                            parsed.copy(detectedPlanName = detectedPlan ?: parsed.detectedPlanName)
+                        )
                     }
-                    401, 403 -> QuotaFetchOutcome.ReauthRequired("Токен Claude истёк (${resp.code})")
-                    429 -> QuotaFetchOutcome.Failure("Claude временно ограничил частоту проверок (429) — обновится позже или добавь Cookie sessionKey")
+                    401, 403 -> QuotaFetchOutcome.ReauthRequired("Токен Claude истёк (${resp.code}) — нужен свежий OAuth-токен или JSON из Keychain")
+                    429 -> null // trigger unified rate-limit header fallback via /v1/messages
                     else -> QuotaFetchOutcome.Failure("Claude OAuth HTTP ${resp.code}")
                 }
             }
-        }.getOrElse { QuotaFetchOutcome.Failure("Сеть Claude: ${it.message}") }
+        }.getOrElse { return QuotaFetchOutcome.Failure("Сеть Claude: ${it.message}") }
+
+        if (firstAttempt != null) return firstAttempt
+
+        // /api/oauth/usage returned 429 -> fall back to unified rate-limit headers from a tiny 1-token Haiku probe
+        return fetchViaUnifiedHeadersProbe(token, detectedPlan)
+    }
+
+    private fun fetchViaUnifiedHeadersProbe(
+        token: String,
+        detectedPlan: String?,
+    ): QuotaFetchOutcome {
+        val bodyJson = """{"model":"claude-haiku-4-5-20251001","max_tokens":1,"messages":[{"role":"user","content":"."}]}"""
+        val req = Request.Builder()
+            .url("https://api.anthropic.com/v1/messages")
+            .header("Authorization", "Bearer $token")
+            .header("anthropic-version", "2023-06-01")
+            .header("anthropic-beta", OAUTH_BETA_HEADER)
+            .header("Accept", "application/json")
+            .header("User-Agent", CLAUDE_CODE_UA)
+            .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        return runCatching {
+            client.newCall(req).execute().use { resp ->
+                val parsedFromHeaders = parseUnifiedRateLimitHeaders(resp.headers)
+                if (parsedFromHeaders != null) {
+                    return@use QuotaFetchOutcome.Success(
+                        parsedFromHeaders.copy(detectedPlanName = detectedPlan ?: parsedFromHeaders.detectedPlanName)
+                    )
+                }
+                when (resp.code) {
+                    401, 403 -> QuotaFetchOutcome.ReauthRequired("Токен Claude истёк (${resp.code})")
+                    429 -> QuotaFetchOutcome.Failure("Claude ограничил проверки (429) — повторит автоматически")
+                    else -> QuotaFetchOutcome.Failure("Claude probe HTTP ${resp.code} (без unified-заголовков)")
+                }
+            }
+        }.getOrElse { QuotaFetchOutcome.Failure("Сеть Claude probe: ${it.message}") }
+    }
+
+    private fun refreshOAuthToken(refreshToken: String): Pair<String, String?>? {
+        val payload = """{"grant_type":"refresh_token","refresh_token":"$refreshToken","client_id":"$CLAUDE_OAUTH_CLIENT_ID"}"""
+        val req = Request.Builder()
+            .url("https://console.anthropic.com/v1/oauth/token")
+            .header("Accept", "application/json")
+            .header("User-Agent", CLAUDE_CODE_UA)
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        return runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val root = NetworkDefaults.json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+                val newAccess = root["access_token"]?.jsonPrimitive?.contentOrNull ?: return@use null
+                val newRefresh = root["refresh_token"]?.jsonPrimitive?.contentOrNull
+                newAccess to newRefresh
+            }
+        }.getOrNull()
     }
 
     private fun fetchViaWebSession(cookie: String, cachedOrgId: String?): QuotaFetchOutcome {
+        var detectedPlan: String? = null
         val orgId = cachedOrgId?.takeIf { it.isNotBlank() } ?: run {
             val orgReq = Request.Builder()
                 .url("https://claude.ai/api/organizations")
@@ -89,21 +199,25 @@ class ClaudeConnector(
                 .get()
                 .build()
 
-            val resolved = runCatching {
+            val orgInfo = runCatching {
                 client.newCall(orgReq).execute().use { resp ->
-                    if (resp.code == 401 || resp.code == 403) {
-                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Сессия Claude истекла (${resp.code})")
+                    if (resp.code == 401) {
+                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Сессия Claude истекла (401)")
+                    }
+                    if (resp.code == 403) {
+                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Cloudflare заблокировал Cookie (403) — используйте OAuth-токен из Claude Code")
                     }
                     if (!resp.isSuccessful) {
                         return@fetchViaWebSession QuotaFetchOutcome.Failure("Claude org HTTP ${resp.code}")
                     }
-                    parseFirstOrgId(resp.body?.string().orEmpty())
+                    parseFirstOrgInfo(resp.body?.string().orEmpty())
                 }
             }.getOrElse {
                 return QuotaFetchOutcome.Failure("Сеть Claude org: ${it.message}")
             }
 
-            resolved ?: return QuotaFetchOutcome.ReauthRequired("Не найдена организация Claude — обновите вход")
+            detectedPlan = orgInfo?.second
+            orgInfo?.first ?: return QuotaFetchOutcome.ReauthRequired("Не найдена организация Claude — обновите вход")
         }
 
         val usageReq = Request.Builder()
@@ -121,21 +235,100 @@ class ClaudeConnector(
                     200 -> {
                         val parsed = parseUsageJson(body)
                             ?: return@use QuotaFetchOutcome.Failure("Не удалось разобрать JSON Claude usage")
-                        QuotaFetchOutcome.Success(parsed.copy(updatedAccountOrOrgId = orgId))
+                        QuotaFetchOutcome.Success(
+                            parsed.copy(
+                                detectedPlanName = detectedPlan ?: parsed.detectedPlanName,
+                                updatedAccountOrOrgId = orgId,
+                            )
+                        )
                     }
-                    401, 403 -> QuotaFetchOutcome.ReauthRequired("Сессия Claude требует повторного входа (${resp.code})")
+                    401 -> QuotaFetchOutcome.ReauthRequired("Сессия Claude истекла (401)")
+                    403 -> QuotaFetchOutcome.ReauthRequired("Cloudflare заблокировал Cookie (403) — используйте OAuth-токен")
                     else -> QuotaFetchOutcome.Failure("Claude usage HTTP ${resp.code}")
                 }
             }
         }.getOrElse { QuotaFetchOutcome.Failure("Сеть Claude: ${it.message}") }
     }
 
+    data class KeychainOAuthBlob(
+        val accessToken: String,
+        val refreshToken: String?,
+        val planName: String?,
+    )
+
     companion object {
-        fun parseFirstOrgId(body: String): String? {
+        private const val CLAUDE_CODE_UA = "claude-code/2.1.0"
+        private const val OAUTH_BETA_HEADER = "oauth-2025-04-20,claude-code-20250219"
+        private const val CLAUDE_OAUTH_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
+
+        fun normalizeSessionCookie(raw: String): String {
+            val trimmed = raw.trim()
+            return if (trimmed.startsWith("sk-ant-sid") && !trimmed.contains("=")) {
+                "sessionKey=$trimmed"
+            } else {
+                trimmed
+            }
+        }
+
+        fun formatClaudePlan(raw: String?): String? {
+            val clean = raw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+            return when {
+                clean.contains("max_20x") || clean.contains("20x") -> "Max 20x"
+                clean.contains("max_5x") || clean.contains("5x") -> "Max 5x"
+                clean.contains("max") -> "Max"
+                clean.contains("team") -> "Team"
+                clean.contains("enterprise") -> "Enterprise"
+                clean.contains("pro") -> "Pro"
+                else -> clean.replace('_', ' ').replaceFirstChar { it.uppercaseChar() }
+            }
+        }
+
+        fun parseKeychainJson(body: String): KeychainOAuthBlob? {
+            return runCatching {
+                val root = NetworkDefaults.json.parseToJsonElement(body).jsonObject
+                val oauth = root["claudeAiOauth"] as? JsonObject ?: root
+                val access = oauth["accessToken"]?.jsonPrimitive?.contentOrNull
+                    ?: oauth["access_token"]?.jsonPrimitive?.contentOrNull
+                    ?: return null
+                val refresh = oauth["refreshToken"]?.jsonPrimitive?.contentOrNull
+                    ?: oauth["refresh_token"]?.jsonPrimitive?.contentOrNull
+                val tier = oauth["rateLimitTier"]?.jsonPrimitive?.contentOrNull
+                    ?: oauth["subscriptionType"]?.jsonPrimitive?.contentOrNull
+                KeychainOAuthBlob(
+                    accessToken = access,
+                    refreshToken = refresh,
+                    planName = formatClaudePlan(tier),
+                )
+            }.getOrNull()
+        }
+
+        fun parseUnifiedRateLimitHeaders(headers: Headers): QuotaFetchResult? {
+            val util5h = headers["anthropic-ratelimit-unified-5h-utilization"]?.toDoubleOrNull()
+            val util7d = headers["anthropic-ratelimit-unified-7d-utilization"]?.toDoubleOrNull()
+            if (util5h == null && util7d == null) return null
+
+            val reset5h = headers["anthropic-ratelimit-unified-5h-reset"]?.toLongOrNull()?.let(::toMillis)
+            val reset7d = headers["anthropic-ratelimit-unified-7d-reset"]?.toLongOrNull()?.let(::toMillis)
+
+            return QuotaFetchResult(
+                primaryUsedPercent = normalizePercent(util5h ?: 0.0),
+                primaryResetAtEpochMillis = reset5h,
+                secondaryUsedPercent = util7d?.let(::normalizePercent),
+                secondaryResetAtEpochMillis = reset7d,
+            )
+        }
+
+        fun parseFirstOrgId(body: String): String? = parseFirstOrgInfo(body)?.first
+
+        fun parseFirstOrgInfo(body: String): Pair<String, String?>? {
             return runCatching {
                 val elem = NetworkDefaults.json.parseToJsonElement(body)
                 if (elem is JsonArray) {
-                    elem.firstOrNull()?.jsonObject?.get("uuid")?.jsonPrimitive?.contentOrNull
+                    val obj = elem.firstOrNull()?.jsonObject ?: return null
+                    val uuid = obj["uuid"]?.jsonPrimitive?.contentOrNull ?: return null
+                    val tier = obj["rate_limit_tier"]?.jsonPrimitive?.contentOrNull
+                        ?: (obj["settings"] as? JsonObject)?.get("rate_limit_tier")?.jsonPrimitive?.contentOrNull
+                    uuid to formatClaudePlan(tier)
                 } else {
                     null
                 }
@@ -170,6 +363,8 @@ class ClaudeConnector(
                 )
             }.getOrNull()
         }
+
+        private fun toMillis(ts: Long): Long = if (ts > 10_000_000_000L) ts else ts * 1000L
 
         private fun normalizePercent(value: Double): Int {
             val scaled = if (value > 0.0 && value <= 1.0) value * 100.0 else value

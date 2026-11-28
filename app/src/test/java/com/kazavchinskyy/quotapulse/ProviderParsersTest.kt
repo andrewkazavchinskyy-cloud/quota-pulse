@@ -4,6 +4,7 @@ import com.kazavchinskyy.quotapulse.data.remote.ChatGptConnector
 import com.kazavchinskyy.quotapulse.data.remote.ClaudeConnector
 import com.kazavchinskyy.quotapulse.data.remote.GrokConnector
 import com.kazavchinskyy.quotapulse.data.remote.OpenRouterConnector
+import okhttp3.Headers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
@@ -44,8 +45,35 @@ class ProviderParsersTest {
 
     @Test
     fun claudeOrgListExtractsFirstUuid() {
-        val json = """[{"uuid":"org-123-abc","name":"Personal"}]"""
+        val json = """[{"uuid":"org-123-abc","name":"Personal","rate_limit_tier":"default_claude_max_5x"}]"""
         assertEquals("org-123-abc", ClaudeConnector.parseFirstOrgId(json))
+        assertEquals("org-123-abc" to "Max 5x", ClaudeConnector.parseFirstOrgInfo(json))
+    }
+
+    @Test
+    fun claudeUnifiedHeadersParseFiveHourAndSevenDay() {
+        val headers = Headers.Builder()
+            .add("anthropic-ratelimit-unified-5h-utilization", "0.24")
+            .add("anthropic-ratelimit-unified-5h-reset", "1796000000")
+            .add("anthropic-ratelimit-unified-7d-utilization", "0.61")
+            .add("anthropic-ratelimit-unified-7d-reset", "1796500000")
+            .build()
+        val result = ClaudeConnector.parseUnifiedRateLimitHeaders(headers)
+        assertNotNull(result)
+        assertEquals(24, result!!.primaryUsedPercent)
+        assertEquals(61, result.secondaryUsedPercent)
+        assertEquals(1_796_000_000_000L, result.primaryResetAtEpochMillis)
+        assertEquals(1_796_500_000_000L, result.secondaryResetAtEpochMillis)
+    }
+
+    @Test
+    fun claudeKeychainBlobParsesAccessRefreshAndTier() {
+        val blob = """{"claudeAiOauth":{"accessToken":"sk-ant-oat01-aaa","refreshToken":"sk-ant-ort01-bbb","rateLimitTier":"default_claude_max_20x"}}"""
+        val parsed = ClaudeConnector.parseKeychainJson(blob)
+        assertNotNull(parsed)
+        assertEquals("sk-ant-oat01-aaa", parsed!!.accessToken)
+        assertEquals("sk-ant-ort01-bbb", parsed.refreshToken)
+        assertEquals("Max 20x", parsed.planName)
     }
 
     @Test

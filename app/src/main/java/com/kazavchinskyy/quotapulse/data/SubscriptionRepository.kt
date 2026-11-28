@@ -127,11 +127,12 @@ class SubscriptionRepository(
         when (outcome) {
             is QuotaFetchOutcome.Success -> {
                 val res = outcome.result
-                if (res.updatedAccessToken != null || res.updatedAccountOrOrgId != null) {
+                if (res.updatedAccessToken != null || res.updatedRefreshToken != null || res.updatedAccountOrOrgId != null) {
                     credentialStore.save(
                         accountId,
                         creds.copy(
                             accessToken = res.updatedAccessToken ?: creds.accessToken,
+                            refreshToken = res.updatedRefreshToken ?: creds.refreshToken,
                             accountOrOrgId = res.updatedAccountOrOrgId ?: creds.accountOrOrgId,
                         ),
                     )

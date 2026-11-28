@@ -29,6 +29,7 @@ class EncryptedCredentialStore(context: Context) {
     private data class StoredCredentials(
         val cookieHeader: String? = null,
         val accessToken: String? = null,
+        val refreshToken: String? = null,
         val accountOrOrgId: String? = null,
         val apiKey: String? = null,
     )
@@ -38,6 +39,7 @@ class EncryptedCredentialStore(context: Context) {
             StoredCredentials(
                 cookieHeader = credentials.cookieHeader,
                 accessToken = credentials.accessToken,
+                refreshToken = credentials.refreshToken,
                 accountOrOrgId = credentials.accountOrOrgId,
                 apiKey = credentials.apiKey,
             )
@@ -54,6 +56,7 @@ class EncryptedCredentialStore(context: Context) {
             AccountCredentials(
                 cookieHeader = dto.cookieHeader,
                 accessToken = dto.accessToken,
+                refreshToken = dto.refreshToken,
                 accountOrOrgId = dto.accountOrOrgId,
                 apiKey = dto.apiKey,
             )

@@ -235,7 +235,7 @@ fun WebSessionLoginDialog(
                     ) {
                         Text(
                             text = when (account.provider) {
-                                ProviderType.CLAUDE -> "Вставьте Claude OAuth Bearer токен (sk-ant-oat...) или заголовок Cookie от claude.ai."
+                                ProviderType.CLAUDE -> "Вставьте весь JSON из Keychain (Claude Code-credentials — тогда токен обновляется сам!), OAuth-токен (sk-ant-oat...) или sessionKey."
                                 ProviderType.CHATGPT -> "Вставьте accessToken от chatgpt.com/api/auth/session или заголовок Cookie."
                                 ProviderType.OPENROUTER -> "Вставьте API-ключ OpenRouter (sk-or-v1-...)."
                                 else -> "Вставьте заголовок Cookie или Bearer-токен для этого аккаунта."

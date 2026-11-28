@@ -79,6 +79,7 @@ data class SubscriptionAccount(
 data class AccountCredentials(
     val cookieHeader: String? = null,
     val accessToken: String? = null,
+    val refreshToken: String? = null,
     val accountOrOrgId: String? = null,
     val apiKey: String? = null,
 )
@@ -93,5 +94,6 @@ data class QuotaFetchResult(
     val detectedAutoRenew: Boolean? = null,
     val detectedBillingCycle: BillingCycle? = null,
     val updatedAccessToken: String? = null,
+    val updatedRefreshToken: String? = null,
     val updatedAccountOrOrgId: String? = null,
 )
