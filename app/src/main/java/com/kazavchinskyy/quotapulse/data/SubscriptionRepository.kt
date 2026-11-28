@@ -12,6 +12,7 @@ import com.kazavchinskyy.quotapulse.data.remote.OpenRouterConnector
 import com.kazavchinskyy.quotapulse.data.remote.QuotaConnector
 import com.kazavchinskyy.quotapulse.data.remote.QuotaFetchOutcome
 import com.kazavchinskyy.quotapulse.data.security.EncryptedCredentialStore
+import com.kazavchinskyy.quotapulse.domain.PlanPrices
 import com.kazavchinskyy.quotapulse.domain.model.AccountCredentials
 import com.kazavchinskyy.quotapulse.domain.model.AuthMode
 import com.kazavchinskyy.quotapulse.domain.model.ProviderType
@@ -141,16 +142,18 @@ class SubscriptionRepository(
                         ),
                     )
                 }
+                val plan = res.detectedPlanName?.takeIf { it.isNotBlank() } ?: account.planName
+                val cycle = res.detectedBillingCycle ?: account.billingCycle
                 val updated = account.copy(
                     primaryUsedPercent = res.primaryUsedPercent,
                     primaryResetAtEpochMillis = res.primaryResetAtEpochMillis,
                     secondaryUsedPercent = res.secondaryUsedPercent ?: account.secondaryUsedPercent,
                     secondaryResetAtEpochMillis = res.secondaryResetAtEpochMillis ?: account.secondaryResetAtEpochMillis,
-                    planName = res.detectedPlanName?.takeIf { it.isNotBlank() } ?: account.planName,
-                    priceUsd = res.detectedPriceUsd ?: account.priceUsd,
+                    planName = plan,
+                    priceUsd = PlanPrices.resolve(account.provider, plan, cycle, res.detectedPriceUsd, account.priceUsd),
                     renewsAtEpochMillis = res.detectedRenewsAtEpochMillis ?: account.renewsAtEpochMillis,
                     autoRenew = res.detectedAutoRenew ?: account.autoRenew,
-                    billingCycle = res.detectedBillingCycle ?: account.billingCycle,
+                    billingCycle = cycle,
                     syncStatus = SyncStatus.LIVE,
                     lastSyncedEpochMillis = now,
                     lastError = null,
