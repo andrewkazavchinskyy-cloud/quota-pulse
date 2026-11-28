@@ -112,7 +112,7 @@ class CycleWidgetScopeAction : ActionCallback {
 fun TelemetryStatusDot(usedPercent: Int, syncStatus: SyncStatus) {
     Box(
         modifier = GlanceModifier
-            .size(7.dp)
+            .size(8.dp)
             .cornerRadius(4.dp)
             .background(TelemetryColors.forUsage(usedPercent, syncStatus)),
     ) {}
@@ -148,22 +148,35 @@ fun TelemetryDualRow(
     val renewText = RenewalCalculator.formatRenewalCompact(days, effectiveDate)
     val urgentRenewal = days <= 3L
 
+    val primaryShortLabel = when (account.provider.primaryWindowLabel) {
+        "5h" -> "5ч"
+        "окно" -> "ок"
+        "квота" -> "кв"
+        else -> "лм"
+    }
+    val secondaryShortLabel = when (account.provider.secondaryWindowLabel) {
+        "7d" -> "7д"
+        "месяц" -> "мс"
+        else -> "7д"
+    }
+    val primaryColor = TelemetryColors.forUsage(primaryUsed, account.syncStatus)
+
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         Row(
-            modifier = GlanceModifier.fillMaxWidth().padding(vertical = if (showResetDetail) 7.dp else 4.dp),
+            modifier = GlanceModifier.fillMaxWidth().padding(vertical = if (showResetDetail) 8.dp else 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TelemetryStatusDot(primaryUsed, account.syncStatus)
-            Spacer(modifier = GlanceModifier.width(7.dp))
+            Spacer(modifier = GlanceModifier.width(6.dp))
 
-            // Provider + short Personal/Work tag
-            Column(modifier = GlanceModifier.width(82.dp)) {
+            // Account telemetry code + reset/plan subtitle
+            Column(modifier = GlanceModifier.width(74.dp)) {
                 Text(
                     text = account.telemetryCode,
                     maxLines = 1,
                     style = TextStyle(
                         color = GlanceTheme.colors.onSurface,
-                        fontSize = if (showResetDetail) 12.sp else 11.sp,
+                        fontSize = if (showResetDetail) 14.sp else 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                     ),
@@ -173,7 +186,7 @@ fun TelemetryDualRow(
                         account.syncStatus == SyncStatus.REAUTH_REQUIRED -> "вход!"
                         account.primaryResetAtEpochMillis != null ->
                             RenewalCalculator.formatResetCountdown(account.primaryResetAtEpochMillis, nowMillis)
-                        else -> account.planName.take(11)
+                        else -> account.planName.take(9)
                     }
                     Text(
                         text = subLabel,
@@ -184,7 +197,7 @@ fun TelemetryDualRow(
                             } else {
                                 GlanceTheme.colors.onSurfaceVariant
                             },
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                         ),
                     )
@@ -193,59 +206,96 @@ fun TelemetryDualRow(
 
             Spacer(modifier = GlanceModifier.width(6.dp))
 
-            // Dual stacked telemetry progress bars (5h primary + 7d secondary)
+            // Explicitly labeled 5ч + 7д bars with individual percentages
             Column(modifier = GlanceModifier.defaultWeight()) {
-                LinearProgressIndicator(
-                    progress = primaryUsed / 100f,
-                    modifier = GlanceModifier.fillMaxWidth().height(if (showResetDetail) 6.dp else 5.dp).cornerRadius(3.dp),
-                    color = TelemetryColors.forUsage(primaryUsed, account.syncStatus),
-                    backgroundColor = TelemetryColors.track,
-                )
-                if (secondaryUsed != null) {
-                    Spacer(modifier = GlanceModifier.height(3.dp))
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = primaryShortLabel,
+                        modifier = GlanceModifier.width(22.dp),
+                        maxLines = 1,
+                        style = TextStyle(
+                            color = primaryColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                        ),
+                    )
                     LinearProgressIndicator(
-                        progress = secondaryUsed / 100f,
-                        modifier = GlanceModifier.fillMaxWidth().height(if (showResetDetail) 4.dp else 3.dp).cornerRadius(2.dp),
-                        color = TelemetryColors.secondaryBar,
+                        progress = primaryUsed / 100f,
+                        modifier = GlanceModifier.defaultWeight().height(6.dp).cornerRadius(3.dp),
+                        color = primaryColor,
                         backgroundColor = TelemetryColors.track,
                     )
+                    Spacer(modifier = GlanceModifier.width(5.dp))
+                    Text(
+                        text = "${primaryUsed}%",
+                        modifier = GlanceModifier.width(34.dp),
+                        maxLines = 1,
+                        style = TextStyle(
+                            color = GlanceTheme.colors.onSurface,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                        ),
+                    )
+                }
+
+                if (secondaryUsed != null) {
+                    Spacer(modifier = GlanceModifier.height(4.dp))
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = secondaryShortLabel,
+                            modifier = GlanceModifier.width(22.dp),
+                            maxLines = 1,
+                            style = TextStyle(
+                                color = TelemetryColors.secondaryBar,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                        )
+                        LinearProgressIndicator(
+                            progress = secondaryUsed / 100f,
+                            modifier = GlanceModifier.defaultWeight().height(5.dp).cornerRadius(3.dp),
+                            color = TelemetryColors.secondaryBar,
+                            backgroundColor = TelemetryColors.track,
+                        )
+                        Spacer(modifier = GlanceModifier.width(5.dp))
+                        Text(
+                            text = "${secondaryUsed}%",
+                            modifier = GlanceModifier.width(34.dp),
+                            maxLines = 1,
+                            style = TextStyle(
+                                color = GlanceTheme.colors.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = GlanceModifier.width(8.dp))
+            Spacer(modifier = GlanceModifier.width(6.dp))
 
-            // Fixed-width right telemetry readout so all bars align cleanly
+            // Renewal / expiry date column
             Row(
-                modifier = GlanceModifier.width(88.dp),
+                modifier = GlanceModifier.width(56.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalAlignment = Alignment.End,
             ) {
                 Text(
-                    text = "${primaryUsed}%",
-                    maxLines = 1,
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurface,
-                        fontSize = if (showResetDetail) 12.sp else 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.Monospace,
-                    ),
-                )
-                Text(
-                    text = "|",
-                    modifier = GlanceModifier.padding(horizontal = 3.dp),
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                    ),
-                )
-                Text(
                     text = renewText,
                     maxLines = 1,
                     style = TextStyle(
-                        color = if (urgentRenewal) TelemetryColors.hot else GlanceTheme.colors.onSurfaceVariant,
+                        color = if (urgentRenewal) TelemetryColors.hot else GlanceTheme.colors.onSurface,
                         fontSize = if (showResetDetail) 12.sp else 11.sp,
-                        fontWeight = if (urgentRenewal) FontWeight.Bold else FontWeight.Normal,
+                        fontWeight = if (urgentRenewal) FontWeight.Bold else FontWeight.Medium,
                         fontFamily = FontFamily.Monospace,
                     ),
                 )
@@ -265,10 +315,10 @@ fun TelemetryRefreshBadge(syncAgeLabel: String) {
             .cornerRadius(8.dp)
             .background(GlanceTheme.colors.secondaryContainer)
             .clickable(actionRunCallback<RefreshQuotasAction>())
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         style = TextStyle(
             color = GlanceTheme.colors.onSecondaryContainer,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Medium,
         ),

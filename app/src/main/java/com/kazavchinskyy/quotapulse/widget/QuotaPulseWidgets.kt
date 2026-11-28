@@ -87,16 +87,16 @@ private fun MiniWidgetContent(accounts: List<SubscriptionAccount>, nowMillis: Lo
                 modifier = GlanceModifier.defaultWeight(),
                 style = TextStyle(
                     color = GlanceTheme.colors.onSurface,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                 ),
             )
             Text(
-                text = "5h/дн",
+                text = "5ч/дн",
                 style = TextStyle(
                     color = GlanceTheme.colors.onSurfaceVariant,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                 ),
             )
@@ -127,7 +127,7 @@ private fun MiniWidgetContent(accounts: List<SubscriptionAccount>, nowMillis: Lo
             val renew = RenewalCalculator.formatRenewalCompact(days, effectiveDate)
 
             Row(
-                modifier = GlanceModifier.fillMaxWidth().padding(vertical = 3.dp),
+                modifier = GlanceModifier.fillMaxWidth().padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TelemetryStatusDot(used, account.syncStatus)
@@ -138,7 +138,7 @@ private fun MiniWidgetContent(accounts: List<SubscriptionAccount>, nowMillis: Lo
                     maxLines = 1,
                     style = TextStyle(
                         color = GlanceTheme.colors.onSurface,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                     ),
@@ -147,7 +147,7 @@ private fun MiniWidgetContent(accounts: List<SubscriptionAccount>, nowMillis: Lo
                     text = "${used}%",
                     style = TextStyle(
                         color = GlanceTheme.colors.onSurface,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontFamily = FontFamily.Monospace,
                     ),
                 )
@@ -156,7 +156,7 @@ private fun MiniWidgetContent(accounts: List<SubscriptionAccount>, nowMillis: Lo
                     text = renew,
                     style = TextStyle(
                         color = if (days <= 3L) TelemetryColors.hot else GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = if (days <= 3L) FontWeight.Bold else FontWeight.Normal,
                         fontFamily = FontFamily.Monospace,
                     ),
@@ -197,12 +197,12 @@ private fun MediumWidgetContent(accounts: List<SubscriptionAccount>, nowMillis: 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "QUOTAPULSE // 5h+7d",
+                text = "QUOTAPULSE · 5ч / 7д",
                 modifier = GlanceModifier.defaultWeight(),
                 maxLines = 1,
                 style = TextStyle(
                     color = GlanceTheme.colors.onSurface,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                 ),
@@ -280,12 +280,12 @@ private fun DashboardWidgetContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "QUOTAPULSE // 5h+7d",
+                text = "QUOTA · 5ч / 7д",
                 modifier = GlanceModifier.defaultWeight(),
                 maxLines = 1,
                 style = TextStyle(
                     color = GlanceTheme.colors.onSurface,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                 ),
@@ -296,15 +296,15 @@ private fun DashboardWidgetContent(
                     .cornerRadius(8.dp)
                     .background(GlanceTheme.colors.primaryContainer)
                     .clickable(actionRunCallback<CycleWidgetScopeAction>())
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
                 style = TextStyle(
                     color = GlanceTheme.colors.onPrimaryContainer,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                 ),
             )
-            Spacer(modifier = GlanceModifier.width(5.dp))
+            Spacer(modifier = GlanceModifier.width(6.dp))
             TelemetryRefreshBadge(latestSyncAge(allAccounts, nowMillis))
         }
 
@@ -386,7 +386,7 @@ private fun DashboardWidgetContent(
                     } else {
                         GlanceTheme.colors.onSurfaceVariant
                     },
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.Monospace,
                 ),
@@ -396,7 +396,7 @@ private fun DashboardWidgetContent(
                 maxLines = 1,
                 style = TextStyle(
                     color = GlanceTheme.colors.onSurface,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
                 ),
