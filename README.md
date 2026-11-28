@@ -23,6 +23,8 @@
 
 ```bash
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
-./gradlew testDebugUnitTest assembleDebug
+# На Mac mini: подписывать debug-ключом с MacBook (им подписана сборка на Pixel), иначе install -r не встанет поверх
+export ANDROID_USER_HOME=~/.android/quota-pulse-signing
+./gradlew testDebugUnitTest assembleDebug && ./gradlew --stop
 ~/Library/Android/sdk/platform-tools/adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
