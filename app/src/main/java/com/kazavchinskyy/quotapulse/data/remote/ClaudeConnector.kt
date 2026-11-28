@@ -29,13 +29,24 @@ class ClaudeConnector(
         credentials: AccountCredentials,
     ): QuotaFetchOutcome = withContext(Dispatchers.IO) {
         val oauthToken = credentials.accessToken?.trim().orEmpty()
+        val cookie = credentials.cookieHeader?.trim().orEmpty()
+
         if (oauthToken.isNotEmpty()) {
-            return@withContext fetchViaOAuth(oauthToken)
+            val oauthOutcome = fetchViaOAuth(oauthToken)
+            if (oauthOutcome is QuotaFetchOutcome.Success || cookie.isEmpty()) {
+                return@withContext oauthOutcome
+            }
+            // If OAuth is throttled (429) or expired and we also have a web cookie, fall back cleanly.
+            return@withContext fetchViaWebSession(cookie, credentials.accountOrOrgId)
         }
 
-        val cookie = credentials.cookieHeader?.trim().orEmpty()
         if (cookie.isNotEmpty()) {
-            return@withContext fetchViaWebSession(cookie, credentials.accountOrOrgId)
+            val normalizedCookie = if (cookie.startsWith("sk-ant-sid") && !cookie.contains("=")) {
+                "sessionKey=$cookie"
+            } else {
+                cookie
+            }
+            return@withContext fetchViaWebSession(normalizedCookie, credentials.accountOrOrgId)
         }
 
         QuotaFetchOutcome.ReauthRequired("Войдите в Claude или вставьте OAuth-токен")
@@ -47,7 +58,7 @@ class ClaudeConnector(
             .header("Authorization", "Bearer $token")
             .header("anthropic-beta", "oauth-2025-04-20")
             .header("Accept", "application/json")
-            .header("User-Agent", "QuotaPulse-Android/0.1")
+            .header("User-Agent", "claude-code/2.1.0")
             .get()
             .build()
 
@@ -61,6 +72,7 @@ class ClaudeConnector(
                         QuotaFetchOutcome.Success(parsed)
                     }
                     401, 403 -> QuotaFetchOutcome.ReauthRequired("Токен Claude истёк (${resp.code})")
+                    429 -> QuotaFetchOutcome.Failure("Claude временно ограничил частоту проверок (429) — обновится позже или добавь Cookie sessionKey")
                     else -> QuotaFetchOutcome.Failure("Claude OAuth HTTP ${resp.code}")
                 }
             }

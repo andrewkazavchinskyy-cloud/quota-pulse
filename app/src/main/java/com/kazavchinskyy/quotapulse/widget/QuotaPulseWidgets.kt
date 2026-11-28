@@ -107,11 +107,15 @@ private fun MiniWidgetContent(accounts: List<SubscriptionAccount>, nowMillis: Lo
         Spacer(modifier = GlanceModifier.height(6.dp))
 
         accounts.take(4).forEach { account ->
-            val used = RenewalCalculator.effectiveUsagePercent(
+            val primaryUsed = RenewalCalculator.effectiveUsagePercent(
                 account.primaryUsedPercent,
                 account.primaryResetAtEpochMillis,
                 nowMillis,
             )
+            val secondaryUsed = account.secondaryUsedPercent?.let {
+                RenewalCalculator.effectiveUsagePercent(it, account.secondaryResetAtEpochMillis, nowMillis)
+            }
+            val used = maxOf(primaryUsed, secondaryUsed ?: 0)
             val days = RenewalCalculator.daysUntilRenewal(
                 account.renewsAtEpochMillis,
                 account.billingCycle,

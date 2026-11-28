@@ -143,6 +143,8 @@ class SubscriptionRepository(
                     secondaryResetAtEpochMillis = res.secondaryResetAtEpochMillis ?: account.secondaryResetAtEpochMillis,
                     planName = res.detectedPlanName?.takeIf { it.isNotBlank() } ?: account.planName,
                     renewsAtEpochMillis = res.detectedRenewsAtEpochMillis ?: account.renewsAtEpochMillis,
+                    autoRenew = res.detectedAutoRenew ?: account.autoRenew,
+                    billingCycle = res.detectedBillingCycle ?: account.billingCycle,
                     syncStatus = SyncStatus.LIVE,
                     lastSyncedEpochMillis = now,
                     lastError = null,

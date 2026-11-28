@@ -363,10 +363,12 @@ private fun SubscriptionTelemetryCard(
         account.autoRenew,
         nowMillis,
     )
+    val showPrimaryInCard = primaryUsed > 0 || account.primaryResetAtEpochMillis != null || account.secondaryResetAtEpochMillis == null
+    val peakUsed = maxOf(if (showPrimaryInCard) primaryUsed else 0, secondaryUsed ?: 0)
     val statusColor = when {
         account.syncStatus == SyncStatus.REAUTH_REQUIRED -> StatusPalette.Warn
-        primaryUsed >= 80 -> StatusPalette.Hot
-        primaryUsed >= 55 -> StatusPalette.Warn
+        peakUsed >= 80 -> StatusPalette.Hot
+        peakUsed >= 55 -> StatusPalette.Warn
         else -> StatusPalette.Ok
     }
 
@@ -436,41 +438,49 @@ private fun SubscriptionTelemetryCard(
 
             // Dual telemetry bars: Primary (5h) + Secondary (7d)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "${account.provider.primaryWindowLabel}: ${primaryUsed}% занято (${100 - primaryUsed}% своб.)",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                    )
-                    Text(
-                        text = "сброс: ${RenewalCalculator.formatResetCountdown(account.primaryResetAtEpochMillis, nowMillis)}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                LinearProgressIndicator(
-                    progress = { primaryUsed / 100f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    color = statusColor,
-                    gapSize = 0.dp,
-                    drawStopIndicator = {},
-                )
-
-                if (secondaryUsed != null && account.provider.secondaryWindowLabel != null) {
-                    Spacer(modifier = Modifier.height(2.dp))
+                if (showPrimaryInCard) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "${account.provider.secondaryWindowLabel}: ${secondaryUsed}%",
+                            text = "${account.provider.primaryWindowLabel}: ${primaryUsed}% занято (${100 - primaryUsed}% своб.)",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                        )
+                        Text(
+                            text = "сброс: ${RenewalCalculator.formatResetCountdown(account.primaryResetAtEpochMillis, nowMillis)}",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { primaryUsed / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = statusColor,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
+                    )
+                }
+
+                if (secondaryUsed != null && account.provider.secondaryWindowLabel != null) {
+                    if (showPrimaryInCard) Spacer(modifier = Modifier.height(2.dp))
+                    val secBarColor = if (showPrimaryInCard) StatusPalette.SecondaryBar else statusColor
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (showPrimaryInCard) {
+                                "${account.provider.secondaryWindowLabel}: ${secondaryUsed}%"
+                            } else {
+                                "${account.provider.secondaryWindowLabel}: ${secondaryUsed}% занято (${100 - secondaryUsed}% своб.)"
+                            },
+                            style = (if (showPrimaryInCard) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
+                                .copy(fontFamily = FontFamily.Monospace),
+                            color = if (showPrimaryInCard) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         )
                         if (account.secondaryResetAtEpochMillis != null) {
                             Text(
@@ -484,9 +494,9 @@ private fun SubscriptionTelemetryCard(
                         progress = { secondaryUsed / 100f },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                        color = StatusPalette.SecondaryBar,
+                            .height(if (showPrimaryInCard) 4.dp else 7.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = secBarColor,
                         gapSize = 0.dp,
                         drawStopIndicator = {},
                     )

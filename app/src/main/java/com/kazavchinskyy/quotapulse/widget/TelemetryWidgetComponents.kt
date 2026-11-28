@@ -160,13 +160,23 @@ fun TelemetryDualRow(
         else -> "7д"
     }
     val primaryColor = TelemetryColors.forUsage(primaryUsed, account.syncStatus)
+    val showPrimaryBar = primaryUsed > 0 || account.primaryResetAtEpochMillis != null || account.secondaryResetAtEpochMillis == null
+    val effectivePeakUsed = maxOf(
+        if (showPrimaryBar) primaryUsed else 0,
+        secondaryUsed ?: 0,
+    )
+    val secondaryColor = if (!showPrimaryBar && secondaryUsed != null) {
+        TelemetryColors.forUsage(secondaryUsed, account.syncStatus)
+    } else {
+        TelemetryColors.secondaryBar
+    }
 
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         Row(
             modifier = GlanceModifier.fillMaxWidth().padding(vertical = if (showResetDetail) 8.dp else 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TelemetryStatusDot(primaryUsed, account.syncStatus)
+            TelemetryStatusDot(effectivePeakUsed, account.syncStatus)
             Spacer(modifier = GlanceModifier.width(6.dp))
 
             // Account telemetry code + reset/plan subtitle
@@ -182,10 +192,11 @@ fun TelemetryDualRow(
                     ),
                 )
                 if (showResetDetail) {
+                    val activeReset = account.primaryResetAtEpochMillis ?: account.secondaryResetAtEpochMillis
                     val subLabel = when {
                         account.syncStatus == SyncStatus.REAUTH_REQUIRED -> "вход!"
-                        account.primaryResetAtEpochMillis != null ->
-                            RenewalCalculator.formatResetCountdown(account.primaryResetAtEpochMillis, nowMillis)
+                        activeReset != null ->
+                            RenewalCalculator.formatResetCountdown(activeReset, nowMillis)
                         else -> account.planName.take(9)
                     }
                     Text(
@@ -208,43 +219,47 @@ fun TelemetryDualRow(
 
             // Explicitly labeled 5ч + 7д bars with individual percentages
             Column(modifier = GlanceModifier.defaultWeight()) {
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = primaryShortLabel,
-                        modifier = GlanceModifier.width(22.dp),
-                        maxLines = 1,
-                        style = TextStyle(
+                if (showPrimaryBar) {
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = primaryShortLabel,
+                            modifier = GlanceModifier.width(22.dp),
+                            maxLines = 1,
+                            style = TextStyle(
+                                color = primaryColor,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                        )
+                        LinearProgressIndicator(
+                            progress = primaryUsed / 100f,
+                            modifier = GlanceModifier.defaultWeight().height(6.dp).cornerRadius(3.dp),
                             color = primaryColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                    )
-                    LinearProgressIndicator(
-                        progress = primaryUsed / 100f,
-                        modifier = GlanceModifier.defaultWeight().height(6.dp).cornerRadius(3.dp),
-                        color = primaryColor,
-                        backgroundColor = TelemetryColors.track,
-                    )
-                    Spacer(modifier = GlanceModifier.width(5.dp))
-                    Text(
-                        text = "${primaryUsed}%",
-                        modifier = GlanceModifier.width(34.dp),
-                        maxLines = 1,
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSurface,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                    )
+                            backgroundColor = TelemetryColors.track,
+                        )
+                        Spacer(modifier = GlanceModifier.width(5.dp))
+                        Text(
+                            text = "${primaryUsed}%",
+                            modifier = GlanceModifier.width(34.dp),
+                            maxLines = 1,
+                            style = TextStyle(
+                                color = GlanceTheme.colors.onSurface,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                        )
+                    }
                 }
 
                 if (secondaryUsed != null) {
-                    Spacer(modifier = GlanceModifier.height(4.dp))
+                    if (showPrimaryBar) {
+                        Spacer(modifier = GlanceModifier.height(4.dp))
+                    }
                     Row(
                         modifier = GlanceModifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -254,7 +269,7 @@ fun TelemetryDualRow(
                             modifier = GlanceModifier.width(22.dp),
                             maxLines = 1,
                             style = TextStyle(
-                                color = TelemetryColors.secondaryBar,
+                                color = secondaryColor,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
@@ -262,8 +277,8 @@ fun TelemetryDualRow(
                         )
                         LinearProgressIndicator(
                             progress = secondaryUsed / 100f,
-                            modifier = GlanceModifier.defaultWeight().height(5.dp).cornerRadius(3.dp),
-                            color = TelemetryColors.secondaryBar,
+                            modifier = GlanceModifier.defaultWeight().height(if (showPrimaryBar) 5.dp else 6.dp).cornerRadius(3.dp),
+                            color = secondaryColor,
                             backgroundColor = TelemetryColors.track,
                         )
                         Spacer(modifier = GlanceModifier.width(5.dp))
@@ -272,8 +287,9 @@ fun TelemetryDualRow(
                             modifier = GlanceModifier.width(34.dp),
                             maxLines = 1,
                             style = TextStyle(
-                                color = GlanceTheme.colors.onSurfaceVariant,
+                                color = if (showPrimaryBar) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface,
                                 fontSize = 11.sp,
+                                fontWeight = if (showPrimaryBar) FontWeight.Normal else FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
                             ),
                         )

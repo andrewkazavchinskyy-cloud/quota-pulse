@@ -90,6 +90,8 @@ data class QuotaFetchResult(
     val secondaryResetAtEpochMillis: Long? = null,
     val detectedPlanName: String? = null,
     val detectedRenewsAtEpochMillis: Long? = null,
+    val detectedAutoRenew: Boolean? = null,
+    val detectedBillingCycle: BillingCycle? = null,
     val updatedAccessToken: String? = null,
     val updatedAccountOrOrgId: String? = null,
 )

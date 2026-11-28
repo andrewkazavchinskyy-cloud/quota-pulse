@@ -70,7 +70,7 @@ class ProviderParsersTest {
         val subsJson = """{"active_until":"2026-12-15T00:00:00Z"}"""
         val now = 1_796_000_000_000L
 
-        val result = ChatGptConnector.parseWhamUsageJson(usageJson, subsJson, now)
+        val result = ChatGptConnector.parseWhamUsageJson(usageJson, subsJson, null, null, now)
         assertNotNull(result)
         assertEquals(35, result!!.primaryUsedPercent)
         assertEquals(62, result.secondaryUsedPercent)
@@ -78,6 +78,53 @@ class ProviderParsersTest {
         assertEquals(1_796_500_000_000L, result.secondaryResetAtEpochMillis)
         assertEquals("Team", result.detectedPlanName)
         assertEquals("acc-work-42", result.updatedAccountOrOrgId)
+        assertNotNull(result.detectedRenewsAtEpochMillis)
+    }
+
+    @Test
+    fun chatGptProLiteRoutesWeeklyPrimaryWindowAndParsesAccountsCheck() {
+        val usageJson = """
+            {
+              "plan_type": "prolite",
+              "rate_limit": {
+                "primary_window": {
+                  "used_percent": 82,
+                  "limit_window_seconds": 604800,
+                  "reset_after_seconds": 59100
+                },
+                "secondary_window": null
+              }
+            }
+        """.trimIndent()
+        val accountsCheckJson = """
+            {
+              "accounts": {
+                "default": {
+                  "account": { "account_id": "acc-prolite-1", "plan_type": "prolite" },
+                  "entitlement": {
+                    "subscription_plan": "chatgptprolite",
+                    "billing_period": "monthly",
+                    "renews_at": "2026-12-05T12:33:58+00:00",
+                    "expires_at": "2026-12-05T18:33:58+00:00",
+                    "cancels_at": null
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        val now = 1_796_000_000_000L
+
+        val result = ChatGptConnector.parseWhamUsageJson(
+            usageBody = usageJson,
+            accountsCheckBody = accountsCheckJson,
+            nowEpochMillis = now,
+        )
+        assertNotNull(result)
+        assertEquals("Pro Lite", result!!.detectedPlanName)
+        assertEquals(0, result.primaryUsedPercent)
+        assertEquals(82, result.secondaryUsedPercent)
+        assertEquals(now + 59_100_000L, result.secondaryResetAtEpochMillis)
+        assertEquals(true, result.detectedAutoRenew)
         assertNotNull(result.detectedRenewsAtEpochMillis)
     }
 
