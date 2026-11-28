@@ -46,8 +46,8 @@ enum class ProviderType(
         defaultPlan = "AI Pro",
         loginUrl = "https://one.google.com/about/plans",
         cookieDomain = "https://one.google.com",
-        primaryWindowLabel = "pro",
-        secondaryWindowLabel = "flash",
+        primaryWindowLabel = "5h",
+        secondaryWindowLabel = "7d",
         supportsLiveSessionSync = true,
     ),
     CURSOR(

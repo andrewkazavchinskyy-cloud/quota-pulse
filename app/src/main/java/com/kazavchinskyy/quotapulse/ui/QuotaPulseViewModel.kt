@@ -4,17 +4,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.kazavchinskyy.quotapulse.data.SubscriptionRepository
+import com.kazavchinskyy.quotapulse.data.remote.GoogleLogin
 import com.kazavchinskyy.quotapulse.data.remote.QuotaFetchOutcome
 import com.kazavchinskyy.quotapulse.domain.model.AccountCredentials
 import com.kazavchinskyy.quotapulse.domain.model.AccountScope
 import com.kazavchinskyy.quotapulse.domain.model.AuthMode
 import com.kazavchinskyy.quotapulse.domain.model.SubscriptionAccount
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class ScopeFilter(val labelRu: String) {
     ALL("Все"),
@@ -137,6 +140,39 @@ class QuotaPulseViewModel(
                 is QuotaFetchOutcome.ReauthRequired -> statusMessage.value = "Сессия сохранена, но: ${res.reason}"
                 is QuotaFetchOutcome.Failure -> statusMessage.value = "Сессия сохранена, ошибка ответа: ${res.reason}"
                 QuotaFetchOutcome.Unsupported -> statusMessage.value = "Подключено"
+            }
+            isSyncing.value = false
+        }
+    }
+
+    fun signInGoogle(accountId: String, openBrowser: (String) -> Unit) {
+        if (!GoogleLogin.isConfigured) {
+            statusMessage.value = "В сборке нет OAuth-клиента Antigravity (local.properties)"
+            return
+        }
+        viewModelScope.launch {
+            val login = runCatching { withContext(Dispatchers.IO) { GoogleLogin.start() } }
+                .getOrElse {
+                    statusMessage.value = "Не удалось начать вход Google: ${it.message}"
+                    return@launch
+                }
+            openBrowser(login.authUrl)
+            val tokens = login.awaitTokens().getOrElse {
+                statusMessage.value = "Вход Google не завершён: ${it.message}"
+                return@launch
+            }
+            isSyncing.value = true
+            val res = repository.connectCredentialsAndSync(
+                accountId,
+                AuthMode.OAUTH_TOKEN,
+                AccountCredentials(accessToken = tokens.accessToken, refreshToken = tokens.refreshToken),
+            )
+            val who = tokens.email ?: "Google"
+            statusMessage.value = when (res) {
+                is QuotaFetchOutcome.Success -> "$who подключён, лимиты Gemini получены"
+                is QuotaFetchOutcome.ReauthRequired -> "$who: ${res.reason}"
+                is QuotaFetchOutcome.Failure -> "$who подключён, но ${res.reason}"
+                QuotaFetchOutcome.Unsupported -> "$who подключён"
             }
             isSyncing.value = false
         }

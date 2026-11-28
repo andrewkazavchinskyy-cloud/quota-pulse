@@ -241,7 +241,7 @@ fun WebSessionLoginDialog(
                             text = when (account.provider) {
                                 ProviderType.CLAUDE -> "Вставьте весь JSON из Keychain (Claude Code-credentials — тогда токен обновляется сам!), OAuth-токен (sk-ant-oat...) или sessionKey."
                                 ProviderType.CHATGPT -> "Вставьте accessToken от chatgpt.com/api/auth/session или заголовок Cookie."
-                                ProviderType.GOOGLE_AI_PRO -> "Вставьте JSON из ~/.gemini/oauth_creds.json (Gemini CLI) или Google OAuth токен (ya29...) — подтянутся квоты Pro и Flash."
+                                ProviderType.GOOGLE_AI_PRO -> "Проще кнопкой «Войти в Google» на карточке. Здесь можно вставить ~/.gemini/antigravity-acp/acp_token.json — подтянутся лимиты Gemini 5ч и неделя."
                                 ProviderType.OPENROUTER -> "Вставьте API-ключ OpenRouter (sk-or-v1-...)."
                                 else -> "Вставьте заголовок Cookie или Bearer-токен для этого аккаунта."
                             },

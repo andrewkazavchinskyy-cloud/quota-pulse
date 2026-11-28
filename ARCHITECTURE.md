@@ -76,11 +76,11 @@ UI (Jetpack Compose + Material You)       Glance Widgets (2×2, 4×2, 4×3)
    - **Автопродление и цикл:** `google.autoRenewEnabled` / `!cancelAtPeriodEnd`, `billingInterval` (`BILLING_INTERVAL_MONTHLY` / `YEARLY`).
 2. Опрашивает `POST https://grok.com/rest/rate-limits` для `grok-4` и `grok-3`, выбирает окно с наибольшей текущей загрузкой (`remainingQueries` / `totalQueries` или `remainingTokens` / `totalTokens`). Таймер сброса отображается только при `usedPct > 0`.
 
-### Google AI Pro (`GoogleAiProConnector.kt`)
-- **Ограничение Google:** Google блокирует OAuth в WebView (`403 disallowed_useragent`), а внутренний API квот Antigravity (`cloudcode-pa.googleapis.com`) отклоняет сторонние OAuth Client ID (`UNSUPPORTED_CLIENT`); даты списаний Google One также не отдаются через API.
-- **Реализация (100% на телефоне):**
-  - Парсер `GoogleAiProConnector.parseRetrieveUserQuotaJson` отфильтровывает **строго только модели `gemini-*`** (`Pro` → `primary`, `Flash` → `secondary`), игнорируя сторонние бакеты.
-  - На карточках `GEM-Л1` и `GEM-Л2` выведена кнопка **«Подписки Google»**, открывающая `https://play.google.com/store/account/subscriptions` напрямую в системе/браузере для быстрой сверки даты продления/окончания + быстрый ручной трекер **«Квота»** и настройка даты/напоминаний через ✏️.
+### Google AI Pro (`GoogleAiProConnector.kt`, `GoogleLogin.kt`)
+- **Вход:** кнопка **«Войти в Google»** на карточке `GEM-Л1`/`GEM-Л2` → системный браузер (WebView Google блокирует) → выбор аккаунта → редирект на `http://127.0.0.1:<порт>/`, где его ловит само приложение → обмен кода с PKCE. OAuth-клиент — Antigravity (другие клиенты `cloudcode-pa` отклоняет; кастомные схемы редиректа клиент не принимает). `client_id`/`client_secret` берутся из `local.properties` (`antigravity.clientId`, `antigravity.clientSecret`) в `BuildConfig`, в git их нет. Логин Gemini CLI для AI Pro Google закрыл в июне 2026.
+- **Синк:** `refresh_token` → `oauth2.googleapis.com/token` → `POST cloudcode-pa…/v1internal:loadCodeAssist` (`paidTier.name` = «Google AI Pro», проект `aicode-consumers`) → `POST daily-cloudcode-pa…/v1internal:retrieveUserQuotaSummary`. Бакеты группы «Gemini Models»: `gemini-5h` → `5ч`, `gemini-weekly` → `7д` (`remainingFraction`, `resetTime`); группа «Claude and GPT» (`3p-*`) игнорируется.
+- **Риск и частота:** правила Antigravity запрещают сторонний доступ, поэтому фоновый воркер опрашивает Google не чаще раза в час (считая и неудачные попытки), а после 401/403 не опрашивает вовсе: статус «Нужен вход» с текстом ошибки Google. `↻` в приложении и на виджете обновляют сразу.
+- **Меню «Google»** у подключённой карточки: «Сменить аккаунт», «Подписки Google» (Play → Подписки; даты продления Google One API не отдаёт, ставим через ✏️), «Токен / отвязать» (вставка `acp_token.json` или отвязка).
 
 ---
 
@@ -113,7 +113,7 @@ UI (Jetpack Compose + Material You)       Glance Widgets (2×2, 4×2, 4×3)
 - **Claude:** в терминале Mac `security find-generic-password -s "Claude Code-credentials" -w | pbcopy` → вставить весь JSON в **Подключить → Токен / Cookie → OAuth / Bearer Token** *(или вставить `sessionKey=sk-ant-sid01-...` из Chrome DevTools → Application → Cookies → `claude.ai`)*.
 - **ChatGPT:** в браузере (включая `Search.app`) открыть `https://chatgpt.com/api/auth/session` → скопировать `accessToken` *(или войти во встроенном WebView)* → вставить в **Токен / Cookie**.
 - **Grok:** в Chrome/Web Inspector на `grok.com` → Network → любой запрос / `rate-limits` → скопировать `Request Headers → Cookie` целиком в **Cookie Header** *(или войти во встроенном WebView)*.
-- **Google AI Pro #1 / #2:** нажать **«Подписки Google»**, сверить точные даты и выставить их через ✏️ (включая тумблер *Автопродление* и напоминание за `3д`).
+- **Google AI Pro #1 / #2:** на каждой карточке **«Войти в Google»** и выбрать свой аккаунт (для `#1` и `#2` — разные). Дату продления сверить в **«Подписки Google»** и выставить через ✏️.
 
 ---
 

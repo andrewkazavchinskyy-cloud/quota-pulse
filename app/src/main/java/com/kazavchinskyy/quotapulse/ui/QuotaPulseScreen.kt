@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -228,6 +230,7 @@ fun QuotaPulseScreen(viewModel: QuotaPulseViewModel) {
                     onConnect = { loginAccount = account },
                     onQuickQuota = { quickQuotaAccount = account },
                     onSyncOne = { viewModel.syncAccount(account.id) },
+                    onGoogleSignIn = { openUrl -> viewModel.signInGoogle(account.id, openUrl) },
                     onEdit = { editingAccount = account },
                 )
             }
@@ -345,6 +348,7 @@ private fun SubscriptionTelemetryCard(
     onConnect: () -> Unit,
     onQuickQuota: () -> Unit,
     onSyncOne: () -> Unit,
+    onGoogleSignIn: ((String) -> Unit) -> Unit,
     onEdit: () -> Unit,
 ) {
     val primaryUsed = RenewalCalculator.effectiveUsagePercent(
@@ -530,18 +534,34 @@ private fun SubscriptionTelemetryCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val openUrl: (String) -> Unit = { url ->
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                }
                 if (account.provider == ProviderType.GOOGLE_AI_PRO) {
-                    AssistChip(
-                        onClick = {
-                            val intent = Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse("https://play.google.com/store/account/subscriptions"),
+                    val needsLogin = account.authMode == AuthMode.NONE || account.syncStatus == SyncStatus.REAUTH_REQUIRED
+                    var menuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        AssistChip(
+                            onClick = { if (needsLogin) onGoogleSignIn(openUrl) else menuOpen = true },
+                            leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            label = { Text(if (needsLogin) "Войти в Google" else "Google") },
+                        )
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Сменить аккаунт") },
+                                onClick = { menuOpen = false; onGoogleSignIn(openUrl) },
                             )
-                            runCatching { context.startActivity(intent) }
-                        },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Подписки Google") },
-                    )
+                            DropdownMenuItem(
+                                text = { Text("Подписки Google") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
+                                onClick = { menuOpen = false; openUrl("https://play.google.com/store/account/subscriptions") },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Токен / отвязать") },
+                                onClick = { menuOpen = false; onConnect() },
+                            )
+                        }
+                    }
                 } else if (account.provider.supportsLiveSessionSync) {
                     AssistChip(
                         onClick = onConnect,

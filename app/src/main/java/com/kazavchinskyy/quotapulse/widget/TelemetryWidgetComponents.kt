@@ -150,14 +150,12 @@ fun TelemetryDualRow(
 
     val primaryShortLabel = when (account.provider.primaryWindowLabel) {
         "5h" -> "5ч"
-        "pro" -> "pr"
         "окно" -> "ок"
         "квота" -> "кв"
         else -> "лм"
     }
     val secondaryShortLabel = when (account.provider.secondaryWindowLabel) {
         "7d" -> "7д"
-        "flash" -> "fl"
         "месяц" -> "мс"
         else -> "7д"
     }

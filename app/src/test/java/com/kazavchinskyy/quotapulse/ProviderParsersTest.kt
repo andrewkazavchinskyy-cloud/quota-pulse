@@ -2,7 +2,6 @@ package com.kazavchinskyy.quotapulse
 
 import com.kazavchinskyy.quotapulse.data.remote.ChatGptConnector
 import com.kazavchinskyy.quotapulse.data.remote.ClaudeConnector
-import com.kazavchinskyy.quotapulse.data.remote.GoogleAiProConnector
 import com.kazavchinskyy.quotapulse.data.remote.GrokConnector
 import com.kazavchinskyy.quotapulse.data.remote.OpenRouterConnector
 import com.kazavchinskyy.quotapulse.data.remote.QuotaFetchOutcome
@@ -208,25 +207,6 @@ class ProviderParsersTest {
         assertEquals("SuperGrok", result.detectedPlanName)
         assertEquals(true, result.detectedAutoRenew)
         assertNotNull(result.detectedRenewsAtEpochMillis)
-    }
-
-    @Test
-    fun googleAiProQuotaParsesOnlyGeminiProAndFlashBuckets() {
-        val json = """
-            {
-              "buckets": [
-                {"modelId":"claude-sonnet-4-5","remainingFraction":0.05,"resetTime":"2026-12-01T10:00:00Z"},
-                {"modelId":"gemini-2.5-pro","remainingFraction":0.65,"resetTime":"2026-12-01T12:00:00Z"},
-                {"modelId":"gemini-2.5-flash","remainingFraction":0.90,"resetTime":"2026-12-01T09:00:00Z"}
-              ]
-            }
-        """.trimIndent()
-        val result = GoogleAiProConnector.parseRetrieveUserQuotaJson(json)
-        assertNotNull(result)
-        assertEquals(35, result!!.primaryUsedPercent)
-        assertEquals(10, result.secondaryUsedPercent)
-        assertNotNull(result.primaryResetAtEpochMillis)
-        assertNotNull(result.secondaryResetAtEpochMillis)
     }
 
     @Test

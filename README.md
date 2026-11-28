@@ -14,7 +14,7 @@
   - **Claude (Личная + Рабочая):** OAuth `/api/oauth/usage` + авто-fallback на `anthropic-ratelimit-unified-5h/7d` при 429 + автообновление `refreshToken` из Keychain JSON + изолированный `sessionKey` / WebView-мост.
   - **ChatGPT (Рабочая):** `/backend-api/accounts/check/v4-2023-04-27` (тариф `Pro Lite`/`Plus`/`Pro`/`Team`, дата `renews_at`, `autoRenew`) + `/backend-api/wham/usage` с маршрутизацией окон по `limit_window_seconds`.
   - **Grok (Личная):** `/rest/subscriptions` (`SuperGrok`, `billingPeriodEnd`, автопродление) + `/rest/rate-limits` (`grok-4` и `grok-3`).
-  - **Google AI Pro (#1 и #2):** фильтрация строго по моделям `gemini-*` + 1-тап кнопка **«Подписки Google»**, трекер дат окончания и напоминаний.
+  - **Google AI Pro (#1 и #2):** вход «Войти в Google» (OAuth Antigravity через браузер) → тариф из `paidTier` и лимиты Antigravity на Gemini (`gemini-5h` / `gemini-weekly` → `5ч` / `7д`), фон не чаще раза в час. Нужен `local.properties` с `antigravity.clientId` / `antigravity.clientSecret`.
 - **Безопасность и фон:**
   - Аппаратное шифрование `AndroidKeyStore` (`AES-256-GCM`) с отдельной записью на каждый аккаунт.
   - `QuotaSyncWorker` (фон каждые 15 мин) + `RenewalReminderWorker` (пуш-напоминания заранее перед списанием/окончанием).
