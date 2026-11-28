@@ -50,7 +50,8 @@ UI (Jetpack Compose + Material You)       Glance Widgets (2×2, 4×2, 4×3)
    - **Автообновление при `401`:** при наличии `refreshToken` токен обновляется через `POST https://console.anthropic.com/v1/oauth/token`.
 2. **Веб-сессия (`sessionKey=sk-ant-sid01-...`):**
    - Автоматически распознаётся, даже если вставить `sk-ant-sid...` в поле токена без префикса `sessionKey=`.
-   - Запрашивает `GET https://claude.ai/api/organizations` → `GET https://claude.ai/api/organizations/{orgId}/usage` (`five_hour` → `5ч`, `seven_day` → `7д`, плюс `rate_limit_tier`).
+   - Запрашивает `GET https://claude.ai/api/organizations` → `GET https://claude.ai/api/organizations/{orgId}/usage` (`five_hour` → `5ч`, `seven_day` → `7д`, `utilization` уже в процентах 0–100). Берётся организация с capability `chat`: у личного аккаунта первой в списке может идти API-организация Console, её `/usage` отвечает `403 permission_denied`. Тариф: `claude_pro` → `Pro`, иначе по `rate_limit_tier`.
+   - `403` с `account_session_invalid` означает протухший `sessionKey` (а не Cloudflare): карточка просит войти заново.
    - При `HTTP 403` от Cloudflare используется изолированный короткоживущий `ClaudeWebViewFetcher` (нативный Chromium WebView), который после получения JSON сразу очищает куки и уничтожает WebView.
 
 ### ChatGPT (`ChatGptConnector.kt`)

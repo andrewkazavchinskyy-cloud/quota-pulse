@@ -5,9 +5,11 @@ import com.kazavchinskyy.quotapulse.data.remote.ClaudeConnector
 import com.kazavchinskyy.quotapulse.data.remote.GoogleAiProConnector
 import com.kazavchinskyy.quotapulse.data.remote.GrokConnector
 import com.kazavchinskyy.quotapulse.data.remote.OpenRouterConnector
+import com.kazavchinskyy.quotapulse.data.remote.QuotaFetchOutcome
 import okhttp3.Headers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderParsersTest {
@@ -36,19 +38,36 @@ class ProviderParsersTest {
     }
 
     @Test
-    fun claudeUsageJsonNormalizesDecimalUtilization() {
-        val json = """{"five_hour":{"utilization":0.22},"seven_day":{"utilization":0.74}}"""
+    fun claudeUsageJsonUtilizationIsAlreadyPercent() {
+        val json = """{"five_hour":{"utilization":1.0,"resets_at":null},"seven_day":{"utilization":0,"resets_at":"2026-11-29T00:00:00+00:00"}}"""
         val result = ClaudeConnector.parseUsageJson(json)
         assertNotNull(result)
-        assertEquals(22, result!!.primaryUsedPercent)
-        assertEquals(74, result.secondaryUsedPercent)
+        assertEquals(1, result!!.primaryUsedPercent)
+        assertEquals(0, result.secondaryUsedPercent)
+        assertNotNull(result.secondaryResetAtEpochMillis)
     }
 
     @Test
-    fun claudeOrgListExtractsFirstUuid() {
+    fun claudeOrgListFallsBackToFirstOrgWithoutCapabilities() {
         val json = """[{"uuid":"org-123-abc","name":"Personal","rate_limit_tier":"default_claude_max_5x"}]"""
-        assertEquals("org-123-abc", ClaudeConnector.parseFirstOrgId(json))
-        assertEquals("org-123-abc" to "Max 5x", ClaudeConnector.parseFirstOrgInfo(json))
+        assertEquals("org-123-abc" to "Max 5x", ClaudeConnector.parseChatOrgInfo(json))
+    }
+
+    @Test
+    fun claudeOrgListPicksChatOrgOverApiOrg() {
+        val json = """[
+            {"uuid":"org-api","capabilities":["api","api_individual","customer_terms:standard"],"rate_limit_tier":"auto_trust_tier_c","billing_type":"prepaid"},
+            {"uuid":"org-chat","capabilities":["claude_pro","chat"],"rate_limit_tier":"default_claude_ai","billing_type":"stripe_subscription"}
+        ]"""
+        assertEquals("org-chat" to "Pro", ClaudeConnector.parseChatOrgInfo(json))
+    }
+
+    @Test
+    fun claudeWebErrorSeparatesExpiredSessionFromOtherDenials() {
+        val expired = """{"type":"error","error":{"type":"permission_error","message":"Invalid authorization","details":{"error_code":"account_session_invalid"}}}"""
+        val denied = """{"type":"error","error":{"type":"permission_error","message":"Permission denied."},"code":"permission_denied"}"""
+        assertTrue(ClaudeConnector.webSessionErrorOutcome(403, expired) is QuotaFetchOutcome.ReauthRequired)
+        assertTrue(ClaudeConnector.webSessionErrorOutcome(403, denied) is QuotaFetchOutcome.Failure)
     }
 
     @Test

@@ -216,7 +216,7 @@ class ClaudeConnector(
                     if (!resp.isSuccessful) {
                         return@fetchViaWebSession QuotaFetchOutcome.Failure("Claude org HTTP ${resp.code}")
                     }
-                    parseFirstOrgInfo(resp.body?.string().orEmpty())
+                    parseChatOrgInfo(resp.body?.string().orEmpty())
                 }
             }.getOrElse {
                 return QuotaFetchOutcome.Failure("Сеть Claude org: ${it.message}")
@@ -327,29 +327,35 @@ class ClaudeConnector(
             val reset7d = headers["anthropic-ratelimit-unified-7d-reset"]?.toLongOrNull()?.let(::toMillis)
 
             return QuotaFetchResult(
-                primaryUsedPercent = normalizePercent(util5h ?: 0.0),
+                primaryUsedPercent = toPercent((util5h ?: 0.0) * 100),
                 primaryResetAtEpochMillis = reset5h,
-                secondaryUsedPercent = util7d?.let(::normalizePercent),
+                secondaryUsedPercent = util7d?.let { toPercent(it * 100) },
                 secondaryResetAtEpochMillis = reset7d,
             )
         }
 
-        fun parseFirstOrgId(body: String): String? = parseFirstOrgInfo(body)?.first
-
-        fun parseFirstOrgInfo(body: String): Pair<String, String?>? {
+        fun parseChatOrgInfo(body: String): Pair<String, String?>? {
             return runCatching {
-                val elem = NetworkDefaults.json.parseToJsonElement(body)
-                if (elem is JsonArray) {
-                    val obj = elem.firstOrNull()?.jsonObject ?: return null
-                    val uuid = obj["uuid"]?.jsonPrimitive?.contentOrNull ?: return null
-                    val tier = obj["rate_limit_tier"]?.jsonPrimitive?.contentOrNull
-                        ?: (obj["settings"] as? JsonObject)?.get("rate_limit_tier")?.jsonPrimitive?.contentOrNull
-                    uuid to formatClaudePlan(tier)
-                } else {
-                    null
-                }
+                val orgs = (NetworkDefaults.json.parseToJsonElement(body) as? JsonArray)
+                    ?.map { it.jsonObject } ?: return null
+                val org = orgs.firstOrNull { "chat" in capabilitiesOf(it) } ?: orgs.firstOrNull() ?: return null
+                val uuid = org["uuid"]?.jsonPrimitive?.contentOrNull ?: return null
+                val tier = org["rate_limit_tier"]?.jsonPrimitive?.contentOrNull
+                    ?: (org["settings"] as? JsonObject)?.get("rate_limit_tier")?.jsonPrimitive?.contentOrNull
+                val plan = if ("claude_pro" in capabilitiesOf(org)) "Pro" else formatClaudePlan(tier)
+                uuid to plan
             }.getOrNull()
         }
+
+        fun webSessionErrorOutcome(status: Int, body: String): QuotaFetchOutcome =
+            if (status == 401 || "account_session_invalid" in body) {
+                QuotaFetchOutcome.ReauthRequired("Сессия Claude истекла — войдите заново")
+            } else {
+                QuotaFetchOutcome.Failure("Claude HTTP $status: ${body.take(120)}")
+            }
+
+        private fun capabilitiesOf(org: JsonObject): List<String> =
+            (org["capabilities"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
 
         fun parseUsageJson(body: String): QuotaFetchResult? {
             return runCatching {
@@ -361,8 +367,8 @@ class ClaudeConnector(
                 val secondaryRaw = sevenDay?.get("utilization")?.jsonPrimitive?.doubleOrNull
                 if (primaryRaw == null && secondaryRaw == null) return null
 
-                val primaryPct = normalizePercent(primaryRaw ?: 0.0)
-                val secondaryPct = secondaryRaw?.let(::normalizePercent)
+                val primaryPct = toPercent(primaryRaw ?: 0.0)
+                val secondaryPct = secondaryRaw?.let(::toPercent)
 
                 val primaryReset = NetworkDefaults.parseIsoToEpochMillis(
                     fiveHour?.get("resets_at")?.jsonPrimitive?.contentOrNull
@@ -382,9 +388,6 @@ class ClaudeConnector(
 
         private fun toMillis(ts: Long): Long = if (ts > 10_000_000_000L) ts else ts * 1000L
 
-        private fun normalizePercent(value: Double): Int {
-            val scaled = if (value > 0.0 && value <= 1.0) value * 100.0 else value
-            return scaled.roundToInt().coerceIn(0, 100)
-        }
+        private fun toPercent(value: Double): Int = value.roundToInt().coerceIn(0, 100)
     }
 }
