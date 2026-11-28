@@ -37,7 +37,9 @@ import androidx.glance.text.TextStyle
 import com.kazavchinskyy.quotapulse.MainActivity
 import com.kazavchinskyy.quotapulse.QuotaPulseApp
 import com.kazavchinskyy.quotapulse.domain.RenewalCalculator
+import com.kazavchinskyy.quotapulse.domain.model.BillingCycle
 import com.kazavchinskyy.quotapulse.domain.model.SubscriptionAccount
+import java.util.Locale
 
 private suspend fun loadAccounts(context: Context): List<SubscriptionAccount> {
     val repo = (context.applicationContext as QuotaPulseApp).container.repository
@@ -353,6 +355,52 @@ private fun DashboardWidgetContent(
                     showBottomDivider = idx < visible.lastIndex,
                 )
             }
+        }
+
+        // Compact bottom telemetry summary footer (eliminates dead space and surfaces next billing + burn rate)
+        val monthlyTotal = visible.sumOf {
+            when (it.billingCycle) {
+                BillingCycle.MONTHLY -> it.priceUsd
+                BillingCycle.YEARLY -> it.priceUsd / 12.0
+                BillingCycle.ONE_TIME -> 0.0
+            }
+        }
+        Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(TelemetryColors.divider)) {}
+        Spacer(modifier = GlanceModifier.height(6.dp))
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val nextSummary = if (soonest != null && soonestDays != null) {
+                "Ближ: ${soonest.telemetryCode} (${if (soonestDays <= 0L) "сег" else "${soonestDays}д"})"
+            } else {
+                "${visible.size} подписок"
+            }
+            Text(
+                text = nextSummary,
+                modifier = GlanceModifier.defaultWeight(),
+                maxLines = 1,
+                style = TextStyle(
+                    color = if (soonestDays != null && soonestDays <= 3L) {
+                        TelemetryColors.hot
+                    } else {
+                        GlanceTheme.colors.onSurfaceVariant
+                    },
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = FontFamily.Monospace,
+                ),
+            )
+            Text(
+                text = String.format(Locale.US, "$%.0f/мес", monthlyTotal),
+                maxLines = 1,
+                style = TextStyle(
+                    color = GlanceTheme.colors.onSurface,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                ),
+            )
         }
     }
 }

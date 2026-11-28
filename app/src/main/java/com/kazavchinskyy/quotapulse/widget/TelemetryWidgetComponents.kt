@@ -150,20 +150,20 @@ fun TelemetryDualRow(
 
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         Row(
-            modifier = GlanceModifier.fillMaxWidth().padding(vertical = 5.dp),
+            modifier = GlanceModifier.fillMaxWidth().padding(vertical = if (showResetDetail) 7.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TelemetryStatusDot(primaryUsed, account.syncStatus)
-            Spacer(modifier = GlanceModifier.width(6.dp))
+            Spacer(modifier = GlanceModifier.width(7.dp))
 
             // Provider + short Personal/Work tag
-            Column(modifier = GlanceModifier.width(74.dp)) {
+            Column(modifier = GlanceModifier.width(82.dp)) {
                 Text(
                     text = account.telemetryCode,
                     maxLines = 1,
                     style = TextStyle(
                         color = GlanceTheme.colors.onSurface,
-                        fontSize = 11.sp,
+                        fontSize = if (showResetDetail) 12.sp else 11.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                     ),
@@ -173,7 +173,7 @@ fun TelemetryDualRow(
                         account.syncStatus == SyncStatus.REAUTH_REQUIRED -> "вход!"
                         account.primaryResetAtEpochMillis != null ->
                             RenewalCalculator.formatResetCountdown(account.primaryResetAtEpochMillis, nowMillis)
-                        else -> account.planName.take(10)
+                        else -> account.planName.take(11)
                     }
                     Text(
                         text = subLabel,
@@ -184,7 +184,7 @@ fun TelemetryDualRow(
                             } else {
                                 GlanceTheme.colors.onSurfaceVariant
                             },
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
                         ),
                     )
@@ -197,7 +197,7 @@ fun TelemetryDualRow(
             Column(modifier = GlanceModifier.defaultWeight()) {
                 LinearProgressIndicator(
                     progress = primaryUsed / 100f,
-                    modifier = GlanceModifier.fillMaxWidth().height(5.dp).cornerRadius(3.dp),
+                    modifier = GlanceModifier.fillMaxWidth().height(if (showResetDetail) 6.dp else 5.dp).cornerRadius(3.dp),
                     color = TelemetryColors.forUsage(primaryUsed, account.syncStatus),
                     backgroundColor = TelemetryColors.track,
                 )
@@ -205,7 +205,7 @@ fun TelemetryDualRow(
                     Spacer(modifier = GlanceModifier.height(3.dp))
                     LinearProgressIndicator(
                         progress = secondaryUsed / 100f,
-                        modifier = GlanceModifier.fillMaxWidth().height(3.dp).cornerRadius(2.dp),
+                        modifier = GlanceModifier.fillMaxWidth().height(if (showResetDetail) 4.dp else 3.dp).cornerRadius(2.dp),
                         color = TelemetryColors.secondaryBar,
                         backgroundColor = TelemetryColors.track,
                     )
@@ -216,7 +216,7 @@ fun TelemetryDualRow(
 
             // Fixed-width right telemetry readout so all bars align cleanly
             Row(
-                modifier = GlanceModifier.width(84.dp),
+                modifier = GlanceModifier.width(88.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalAlignment = Alignment.End,
             ) {
@@ -225,7 +225,7 @@ fun TelemetryDualRow(
                     maxLines = 1,
                     style = TextStyle(
                         color = GlanceTheme.colors.onSurface,
-                        fontSize = 11.sp,
+                        fontSize = if (showResetDetail) 12.sp else 11.sp,
                         fontWeight = FontWeight.Medium,
                         fontFamily = FontFamily.Monospace,
                     ),
@@ -244,7 +244,7 @@ fun TelemetryDualRow(
                     maxLines = 1,
                     style = TextStyle(
                         color = if (urgentRenewal) TelemetryColors.hot else GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 11.sp,
+                        fontSize = if (showResetDetail) 12.sp else 11.sp,
                         fontWeight = if (urgentRenewal) FontWeight.Bold else FontWeight.Normal,
                         fontFamily = FontFamily.Monospace,
                     ),

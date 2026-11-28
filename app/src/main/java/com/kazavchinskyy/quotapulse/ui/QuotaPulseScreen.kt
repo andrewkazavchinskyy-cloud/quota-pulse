@@ -157,7 +157,7 @@ fun QuotaPulseScreen(viewModel: QuotaPulseViewModel) {
                             ),
                         )
                         Text(
-                            text = "${state.accounts.size} подписок · виджеты 2×2 · 4×2 · 4×4",
+                            text = "${state.accounts.size} подписок · виджеты 2×2 · 4×2 · 4×3",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -327,7 +327,7 @@ private fun SummaryTelemetryHeader(
                 )
                 AssistChip(
                     onClick = { pinWidget(QuotaPulseDashboardWidgetReceiver::class.java) },
-                    label = { Text("4×4", fontFamily = FontFamily.Monospace) },
+                    label = { Text("4×3", fontFamily = FontFamily.Monospace) },
                 )
             }
         }
