@@ -1,7 +1,7 @@
 package com.kazavchinskyy.quotapulse.data
 
 import android.content.Context
-import com.kazavchinskyy.quotapulse.data.local.QuotaPulseDatabase
+import android.net.ConnectivityManager
 import com.kazavchinskyy.quotapulse.data.local.SubscriptionDao
 import com.kazavchinskyy.quotapulse.data.local.SubscriptionEntity
 import com.kazavchinskyy.quotapulse.data.remote.ChatGptConnector
@@ -12,6 +12,7 @@ import com.kazavchinskyy.quotapulse.data.remote.OpenRouterConnector
 import com.kazavchinskyy.quotapulse.data.remote.QuotaConnector
 import com.kazavchinskyy.quotapulse.data.remote.QuotaFetchOutcome
 import com.kazavchinskyy.quotapulse.data.security.EncryptedCredentialStore
+import com.kazavchinskyy.quotapulse.domain.PlanPrices
 import com.kazavchinskyy.quotapulse.domain.model.AccountCredentials
 import com.kazavchinskyy.quotapulse.domain.model.AuthMode
 import com.kazavchinskyy.quotapulse.domain.model.ProviderType
@@ -23,6 +24,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.concurrent.ConcurrentHashMap
 
 class SubscriptionRepository(
     private val appContext: Context,
@@ -45,13 +47,6 @@ class SubscriptionRepository(
 
     suspend fun getById(id: String): SubscriptionAccount? =
         dao.getById(id)?.toDomain()
-
-    suspend fun ensureSeeded() {
-        if (dao.count() == 0) {
-            dao.upsertAll(QuotaPulseDatabase.defaultStarterSubscriptions())
-            QuotaWidgetUpdater.refreshAll(appContext)
-        }
-    }
 
     suspend fun upsert(account: SubscriptionAccount) {
         dao.upsert(SubscriptionEntity.fromDomain(account))
@@ -91,7 +86,7 @@ class SubscriptionRepository(
         credentials: AccountCredentials,
     ): QuotaFetchOutcome {
         val current = dao.getById(accountId)?.toDomain()
-            ?: return QuotaFetchOutcome.Failure("Аккаунт не найден")
+            ?: return QuotaFetchOutcome.Failure("Account not found")
 
         credentialStore.save(accountId, credentials)
         dao.upsert(
@@ -119,9 +114,10 @@ class SubscriptionRepository(
 
     suspend fun syncAccount(accountId: String): QuotaFetchOutcome {
         val account = dao.getById(accountId)?.toDomain()
-            ?: return QuotaFetchOutcome.Failure("Аккаунт не найден")
+            ?: return QuotaFetchOutcome.Failure("Account not found")
+        lastAttemptAt[accountId] = System.currentTimeMillis()
         val connector = connectors[account.provider] ?: return QuotaFetchOutcome.Unsupported
-        val creds = credentialStore.read(accountId) ?: return QuotaFetchOutcome.ReauthRequired("Нет сохранённого входа")
+        val creds = credentialStore.read(accountId) ?: return QuotaFetchOutcome.ReauthRequired("Not signed in")
 
         val outcome = connector.fetch(account, creds)
         val now = System.currentTimeMillis()
@@ -139,15 +135,18 @@ class SubscriptionRepository(
                         ),
                     )
                 }
+                val plan = res.detectedPlanName?.takeIf { it.isNotBlank() } ?: account.planName
+                val cycle = res.detectedBillingCycle ?: account.billingCycle
                 val updated = account.copy(
                     primaryUsedPercent = res.primaryUsedPercent,
                     primaryResetAtEpochMillis = res.primaryResetAtEpochMillis,
                     secondaryUsedPercent = res.secondaryUsedPercent ?: account.secondaryUsedPercent,
                     secondaryResetAtEpochMillis = res.secondaryResetAtEpochMillis ?: account.secondaryResetAtEpochMillis,
-                    planName = res.detectedPlanName?.takeIf { it.isNotBlank() } ?: account.planName,
+                    planName = plan,
+                    priceUsd = PlanPrices.resolve(account.provider, plan, cycle, res.detectedPriceUsd, account.priceUsd),
                     renewsAtEpochMillis = res.detectedRenewsAtEpochMillis ?: account.renewsAtEpochMillis,
                     autoRenew = res.detectedAutoRenew ?: account.autoRenew,
-                    billingCycle = res.detectedBillingCycle ?: account.billingCycle,
+                    billingCycle = cycle,
                     syncStatus = SyncStatus.LIVE,
                     lastSyncedEpochMillis = now,
                     lastError = null,
@@ -164,7 +163,7 @@ class SubscriptionRepository(
                     )
                 )
             }
-            is QuotaFetchOutcome.Failure -> {
+            is QuotaFetchOutcome.Failure -> if (hasNetwork()) {
                 dao.upsert(
                     SubscriptionEntity.fromDomain(
                         account.copy(
@@ -181,13 +180,33 @@ class SubscriptionRepository(
         return outcome
     }
 
-    suspend fun syncAllConnected() = coroutineScope {
+    // Android cuts a cached app's network mid-sync (and the phone may be offline); activeNetwork is null then,
+    // so a failed request says nothing about the account: keep the last good data instead of flagging an error.
+    private fun hasNetwork(): Boolean =
+        appContext.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
+
+    suspend fun syncAllConnected(background: Boolean = false) = coroutineScope {
+        val now = System.currentTimeMillis()
         val connected = getAll().filter {
-            it.authMode != AuthMode.NONE && connectors.containsKey(it.provider)
+            it.authMode != AuthMode.NONE && connectors.containsKey(it.provider) &&
+                (!background || isDueInBackground(it, lastAttemptAt[it.id], now))
         }
         connected.map { account ->
             async { syncAccount(account.id) }
         }.awaitAll()
         QuotaWidgetUpdater.refreshAll(appContext)
+    }
+
+    // ponytail: in-memory, so a fresh process may retry Google once early; persist it if that ever matters.
+    private val lastAttemptAt = ConcurrentHashMap<String, Long>()
+
+    companion object {
+        private const val GOOGLE_BACKGROUND_INTERVAL_MS = 55 * 60_000L
+
+        /** Google (Antigravity OAuth) is polled at most hourly and never after 401/403, to keep ToS exposure low; ↻ syncs any time. */
+        fun isDueInBackground(account: SubscriptionAccount, lastAttemptAt: Long?, now: Long): Boolean =
+            account.provider != ProviderType.GOOGLE_AI_PRO ||
+                (account.syncStatus != SyncStatus.REAUTH_REQUIRED &&
+                    now - maxOf(account.lastSyncedEpochMillis ?: 0L, lastAttemptAt ?: 0L) >= GOOGLE_BACKGROUND_INTERVAL_MS)
     }
 }

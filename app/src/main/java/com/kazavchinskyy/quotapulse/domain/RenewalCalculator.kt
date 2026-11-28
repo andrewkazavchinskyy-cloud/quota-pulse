@@ -11,8 +11,8 @@ import kotlin.math.max
 
 object RenewalCalculator {
 
-    private val shortDateRu = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
-    private val fullDateRu = DateTimeFormatter.ofPattern("d MMM yyyy", Locale("ru"))
+    private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale.US)
+    private val fullDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
 
     fun effectiveRenewalDate(
         renewsAtEpochMillis: Long,
@@ -54,10 +54,10 @@ object RenewalCalculator {
         daysRemaining: Long,
         effectiveDate: LocalDate,
     ): String = when {
-        daysRemaining < 0 -> "истек"
-        daysRemaining == 0L -> "сег"
-        daysRemaining <= 9L -> "${daysRemaining}д"
-        else -> effectiveDate.format(shortDateRu).replace(".", "")
+        daysRemaining < 0 -> "expired"
+        daysRemaining == 0L -> "today"
+        daysRemaining <= 9L -> "${daysRemaining}d"
+        else -> effectiveDate.format(shortDate).replace(".", "")
     }
 
     fun formatRenewalDetailed(
@@ -65,13 +65,13 @@ object RenewalCalculator {
         effectiveDate: LocalDate,
         autoRenew: Boolean,
     ): String {
-        val dateText = effectiveDate.format(fullDateRu).replace(".", "")
-        val verb = if (autoRenew) "Продление" else "Истекает"
+        val dateText = effectiveDate.format(fullDate).replace(".", "")
+        val verb = if (autoRenew) "Renews" else "Expires"
         return when {
-            daysRemaining < 0 -> "Подписка истекла ($dateText)"
-            daysRemaining == 0L -> "$verb сегодня ($dateText)"
-            daysRemaining == 1L -> "$verb завтра ($dateText)"
-            else -> "$verb через ${daysRemaining} дн · $dateText"
+            daysRemaining < 0 -> "Expired ($dateText)"
+            daysRemaining == 0L -> "$verb today ($dateText)"
+            daysRemaining == 1L -> "$verb tomorrow ($dateText)"
+            else -> "$verb in ${daysRemaining} days · $dateText"
         }
     }
 
@@ -92,15 +92,15 @@ object RenewalCalculator {
     ): String {
         if (resetAtEpochMillis == null) return "—"
         val diffMillis = resetAtEpochMillis - nowEpochMillis
-        if (diffMillis <= 0L) return "сброшен"
+        if (diffMillis <= 0L) return "reset"
         val totalMinutes = max(1L, diffMillis / 60_000L)
         val days = totalMinutes / (60L * 24L)
         val hours = (totalMinutes % (60L * 24L)) / 60L
         val minutes = totalMinutes % 60L
         return when {
-            days > 0 -> "${days}д ${hours}ч"
-            hours > 0 -> "${hours}ч ${minutes}м"
-            else -> "${minutes}м"
+            days > 0 -> "${days}d ${hours}h"
+            hours > 0 -> "${hours}h ${minutes}m"
+            else -> "${minutes}m"
         }
     }
 
@@ -111,10 +111,10 @@ object RenewalCalculator {
         if (lastSyncedEpochMillis == null) return "manual"
         val diffMinutes = max(0L, (nowEpochMillis - lastSyncedEpochMillis) / 60_000L)
         return when {
-            diffMinutes < 1L -> "<1м"
-            diffMinutes < 60L -> "${diffMinutes}м"
-            diffMinutes < 24 * 60L -> "${diffMinutes / 60L}ч"
-            else -> "${diffMinutes / (24 * 60L)}д"
+            diffMinutes < 1L -> "<1m"
+            diffMinutes < 60L -> "${diffMinutes}m"
+            diffMinutes < 24 * 60L -> "${diffMinutes / 60L}h"
+            else -> "${diffMinutes / (24 * 60L)}d"
         }
     }
 

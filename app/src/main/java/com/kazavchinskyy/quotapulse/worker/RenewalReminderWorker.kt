@@ -59,7 +59,7 @@ class RenewalReminderWorker(
                     autoRenew = account.autoRenew,
                 )
                 val detail = RenewalCalculator.formatRenewalDetailed(days, effectiveDate, account.autoRenew)
-                val title = "${account.label} (${account.scope.displayRu}) — скоро окончание"
+                val title = "${account.label} (${account.scope.label}) — renewal soon"
 
                 val openIntent = Intent(applicationContext, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -95,10 +95,10 @@ class RenewalReminderWorker(
         fun createChannel(context: Context) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Окончание и продление подписок",
+                "Subscription renewals",
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "Напоминания о приближающемся списании или завершении ИИ-подписок"
+                description = "Reminders before an AI subscription renews or ends"
             }
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(channel)

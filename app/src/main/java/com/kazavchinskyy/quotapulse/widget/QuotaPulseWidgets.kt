@@ -43,7 +43,6 @@ import java.util.Locale
 
 private suspend fun loadAccounts(context: Context): List<SubscriptionAccount> {
     val repo = (context.applicationContext as QuotaPulseApp).container.repository
-    repo.ensureSeeded()
     return repo.getAll()
 }
 
@@ -54,7 +53,7 @@ private fun latestSyncAge(accounts: List<SubscriptionAccount>, now: Long): Strin
 
 /**
  * 2x2 Mini Telemetry Pro Widget:
- * Shows 4 compact monospace rows (status dot + CLD-Л + 5h% + renewal days).
+ * Shows 4 compact monospace rows (status dot + CLD-P + 5h% + renewal days).
  */
 class QuotaPulseMiniWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -93,7 +92,7 @@ private fun MiniWidgetContent(accounts: List<SubscriptionAccount>, nowMillis: Lo
                 ),
             )
             Text(
-                text = "5ч/дн",
+                text = "5h/days",
                 style = TextStyle(
                     color = GlanceTheme.colors.onSurfaceVariant,
                     fontSize = 11.sp,
@@ -201,7 +200,7 @@ private fun MediumWidgetContent(accounts: List<SubscriptionAccount>, nowMillis: 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "QUOTAPULSE · 5ч / 7д",
+                text = "QUOTAPULSE · 5h / 7d",
                 modifier = GlanceModifier.defaultWeight(),
                 maxLines = 1,
                 style = TextStyle(
@@ -233,7 +232,7 @@ private fun MediumWidgetContent(accounts: List<SubscriptionAccount>, nowMillis: 
 
 /**
  * 4x4 Full Telemetry Pro Dashboard Widget:
- * Displays all 6+ subscriptions with interactive Все/Лич/Раб scope filter,
+ * Displays all 6+ subscriptions with interactive All/Pers/Work scope filter,
  * urgent expiry strip, dual 5h+7d progress bars, and reset countdowns.
  */
 class QuotaPulseDashboardWidget : GlanceAppWidget() {
@@ -284,7 +283,7 @@ private fun DashboardWidgetContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "QUOTA · 5ч / 7д",
+                text = "QUOTA · 5h / 7d",
                 modifier = GlanceModifier.defaultWeight(),
                 maxLines = 1,
                 style = TextStyle(
@@ -295,7 +294,7 @@ private fun DashboardWidgetContent(
                 ),
             )
             Text(
-                text = scopeFilter.labelRu,
+                text = scopeFilter.label,
                 modifier = GlanceModifier
                     .cornerRadius(8.dp)
                     .background(GlanceTheme.colors.primaryContainer)
@@ -324,7 +323,7 @@ private fun DashboardWidgetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Скоро: ${soonest.label} (${soonest.scope.shortBadge})",
+                    text = "Soon: ${soonest.label} (${soonest.scope.shortBadge})",
                     modifier = GlanceModifier.defaultWeight(),
                     maxLines = 1,
                     style = TextStyle(
@@ -335,7 +334,7 @@ private fun DashboardWidgetContent(
                     ),
                 )
                 Text(
-                    text = if (soonestDays <= 0L) "сегодня" else "через ${soonestDays}д",
+                    text = if (soonestDays <= 0L) "today" else "in ${soonestDays}d",
                     style = TextStyle(
                         color = TelemetryColors.hot,
                         fontSize = 10.sp,
@@ -376,9 +375,9 @@ private fun DashboardWidgetContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val nextSummary = if (soonest != null && soonestDays != null) {
-                "Ближ: ${soonest.telemetryCode} (${if (soonestDays <= 0L) "сег" else "${soonestDays}д"})"
+                "Next: ${soonest.telemetryCode} (${if (soonestDays <= 0L) "today" else "${soonestDays}d"})"
             } else {
-                "${visible.size} подписок"
+                "${visible.size} subs"
             }
             Text(
                 text = nextSummary,
@@ -396,7 +395,7 @@ private fun DashboardWidgetContent(
                 ),
             )
             Text(
-                text = String.format(Locale.US, "$%.0f/мес", monthlyTotal),
+                text = String.format(Locale.US, "$%.0f/mo", monthlyTotal),
                 maxLines = 1,
                 style = TextStyle(
                     color = GlanceTheme.colors.onSurface,

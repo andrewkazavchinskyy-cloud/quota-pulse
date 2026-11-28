@@ -2,6 +2,7 @@ package com.kazavchinskyy.quotapulse.data.remote
 
 import android.content.Context
 import com.kazavchinskyy.quotapulse.domain.model.AccountCredentials
+import com.kazavchinskyy.quotapulse.domain.model.BillingCycle
 import com.kazavchinskyy.quotapulse.domain.model.QuotaFetchResult
 import com.kazavchinskyy.quotapulse.domain.model.SubscriptionAccount
 import kotlinx.coroutines.Dispatchers
@@ -98,7 +99,7 @@ class ClaudeConnector(
             return@withContext fetchViaWebSession(effectiveCookie, credentials.accountOrOrgId)
         }
 
-        QuotaFetchOutcome.ReauthRequired("Войдите в Claude или вставьте OAuth-токен / sessionKey")
+        QuotaFetchOutcome.ReauthRequired("Sign in to Claude")
     }
 
     private fun fetchViaOAuthWithFallback(
@@ -120,18 +121,18 @@ class ClaudeConnector(
                 when (resp.code) {
                     200 -> {
                         val parsed = parseUsageJson(body)
-                            ?: return@use QuotaFetchOutcome.Failure("Не удалось разобрать JSON Claude OAuth")
+                            ?: return@use QuotaFetchOutcome.Failure("Couldn't parse Claude OAuth JSON")
                         QuotaFetchOutcome.Success(
                             parsed.copy(detectedPlanName = detectedPlan ?: parsed.detectedPlanName)
                         )
                     }
-                    401 -> QuotaFetchOutcome.ReauthRequired("Токен Claude истёк (401) — обновите JSON из Keychain")
-                    403 -> QuotaFetchOutcome.Failure("Claude отклонил проверку (403) — повторит позже")
+                    401 -> QuotaFetchOutcome.ReauthRequired("Claude token expired (401) — paste fresh credentials")
+                    403 -> QuotaFetchOutcome.Failure("Claude refused the check (403) — will retry")
                     429 -> null // trigger unified rate-limit header fallback via /v1/messages
                     else -> QuotaFetchOutcome.Failure("Claude OAuth HTTP ${resp.code}")
                 }
             }
-        }.getOrElse { return QuotaFetchOutcome.Failure("Сеть Claude: ${it.message}") }
+        }.getOrElse { return QuotaFetchOutcome.Failure("Claude network error: ${it.message}") }
 
         if (firstAttempt != null) return firstAttempt
 
@@ -163,12 +164,12 @@ class ClaudeConnector(
                     )
                 }
                 when (resp.code) {
-                    401 -> QuotaFetchOutcome.ReauthRequired("Токен Claude истёк (401)")
-                    403, 429 -> QuotaFetchOutcome.Failure("Лимит проверок Claude (${resp.code}) — повторю автоматически")
+                    401 -> QuotaFetchOutcome.ReauthRequired("Claude token expired (401)")
+                    403, 429 -> QuotaFetchOutcome.Failure("Claude rate-limited the check (${resp.code}) — will retry")
                     else -> QuotaFetchOutcome.Failure("Claude probe HTTP ${resp.code}")
                 }
             }
-        }.getOrElse { QuotaFetchOutcome.Failure("Сеть Claude probe: ${it.message}") }
+        }.getOrElse { QuotaFetchOutcome.Failure("Claude probe network error: ${it.message}") }
     }
 
     private fun refreshOAuthToken(refreshToken: String): Pair<String, String?>? {
@@ -205,25 +206,25 @@ class ClaudeConnector(
             val orgInfo = runCatching {
                 client.newCall(orgReq).execute().use { resp ->
                     if (resp.code == 401) {
-                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Сессия Claude истекла (401)")
+                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Claude session expired (401)")
                     }
                     if (resp.code == 403) {
                         if (appContext != null) {
                             return@fetchViaWebSession ClaudeWebViewFetcher.fetchUsage(appContext, cookie)
                         }
-                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Cloudflare заблокировал Cookie (403)")
+                        return@fetchViaWebSession QuotaFetchOutcome.ReauthRequired("Cloudflare blocked the session (403)")
                     }
                     if (!resp.isSuccessful) {
                         return@fetchViaWebSession QuotaFetchOutcome.Failure("Claude org HTTP ${resp.code}")
                     }
-                    parseFirstOrgInfo(resp.body?.string().orEmpty())
+                    parseChatOrgInfo(resp.body?.string().orEmpty())
                 }
             }.getOrElse {
-                return QuotaFetchOutcome.Failure("Сеть Claude org: ${it.message}")
+                return QuotaFetchOutcome.Failure("Claude network error (organizations): ${it.message}")
             }
 
             detectedPlan = orgInfo?.second
-            orgInfo?.first ?: return QuotaFetchOutcome.ReauthRequired("Не найдена организация Claude — обновите вход")
+            orgInfo?.first ?: return QuotaFetchOutcome.ReauthRequired("No Claude organization found — sign in again")
         }
 
         val usageReq = Request.Builder()
@@ -240,27 +241,44 @@ class ClaudeConnector(
                 when (resp.code) {
                     200 -> {
                         val parsed = parseUsageJson(body)
-                            ?: return@use QuotaFetchOutcome.Failure("Не удалось разобрать JSON Claude usage")
+                            ?: return@use QuotaFetchOutcome.Failure("Couldn't parse Claude usage JSON")
+                        val billing = parseBilling(
+                            getOrNull(cookie, "https://claude.ai/api/stripe/$orgId/upcoming_invoice"),
+                            getOrNull(cookie, "https://claude.ai/api/organizations/$orgId/subscription_details"),
+                        )
                         QuotaFetchOutcome.Success(
                             parsed.copy(
                                 detectedPlanName = detectedPlan ?: parsed.detectedPlanName,
                                 updatedAccountOrOrgId = orgId,
+                                detectedPriceUsd = billing?.first,
+                                detectedBillingCycle = billing?.second,
                             )
                         )
                     }
-                    401 -> QuotaFetchOutcome.ReauthRequired("Сессия Claude истекла (401)")
+                    401 -> QuotaFetchOutcome.ReauthRequired("Claude session expired (401)")
                     403 -> {
                         if (appContext != null) {
                             ClaudeWebViewFetcher.fetchUsage(appContext, cookie)
                         } else {
-                            QuotaFetchOutcome.ReauthRequired("Cloudflare заблокировал Cookie (403)")
+                            QuotaFetchOutcome.ReauthRequired("Cloudflare blocked the session (403)")
                         }
                     }
                     else -> QuotaFetchOutcome.Failure("Claude usage HTTP ${resp.code}")
                 }
             }
-        }.getOrElse { QuotaFetchOutcome.Failure("Сеть Claude: ${it.message}") }
+        }.getOrElse { QuotaFetchOutcome.Failure("Claude network error: ${it.message}") }
     }
+
+    private fun getOrNull(cookie: String, url: String): String? = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .header("Cookie", cookie)
+            .header("Accept", "application/json")
+            .header("User-Agent", NetworkDefaults.MOBILE_USER_AGENT)
+            .get()
+            .build()
+        client.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }
+    }.getOrNull()
 
     data class KeychainOAuthBlob(
         val accessToken: String,
@@ -327,29 +345,49 @@ class ClaudeConnector(
             val reset7d = headers["anthropic-ratelimit-unified-7d-reset"]?.toLongOrNull()?.let(::toMillis)
 
             return QuotaFetchResult(
-                primaryUsedPercent = normalizePercent(util5h ?: 0.0),
+                primaryUsedPercent = toPercent((util5h ?: 0.0) * 100),
                 primaryResetAtEpochMillis = reset5h,
-                secondaryUsedPercent = util7d?.let(::normalizePercent),
+                secondaryUsedPercent = util7d?.let { toPercent(it * 100) },
                 secondaryResetAtEpochMillis = reset7d,
             )
         }
 
-        fun parseFirstOrgId(body: String): String? = parseFirstOrgInfo(body)?.first
-
-        fun parseFirstOrgInfo(body: String): Pair<String, String?>? {
+        fun parseChatOrgInfo(body: String): Pair<String, String?>? {
             return runCatching {
-                val elem = NetworkDefaults.json.parseToJsonElement(body)
-                if (elem is JsonArray) {
-                    val obj = elem.firstOrNull()?.jsonObject ?: return null
-                    val uuid = obj["uuid"]?.jsonPrimitive?.contentOrNull ?: return null
-                    val tier = obj["rate_limit_tier"]?.jsonPrimitive?.contentOrNull
-                        ?: (obj["settings"] as? JsonObject)?.get("rate_limit_tier")?.jsonPrimitive?.contentOrNull
-                    uuid to formatClaudePlan(tier)
-                } else {
-                    null
-                }
+                val orgs = (NetworkDefaults.json.parseToJsonElement(body) as? JsonArray)
+                    ?.map { it.jsonObject } ?: return null
+                val org = orgs.firstOrNull { "chat" in capabilitiesOf(it) } ?: orgs.firstOrNull() ?: return null
+                val uuid = org["uuid"]?.jsonPrimitive?.contentOrNull ?: return null
+                val tier = org["rate_limit_tier"]?.jsonPrimitive?.contentOrNull
+                    ?: (org["settings"] as? JsonObject)?.get("rate_limit_tier")?.jsonPrimitive?.contentOrNull
+                val plan = if ("claude_pro" in capabilitiesOf(org)) "Pro" else formatClaudePlan(tier)
+                uuid to plan
             }.getOrNull()
         }
+
+        // ponytail: next Stripe invoice total (cents, incl. tax); a one-off proration or credit skews it, sum non-proration lines if that bites.
+        fun parseBilling(invoiceBody: String?, detailsBody: String?): Pair<Double, BillingCycle>? = runCatching {
+            val invoice = NetworkDefaults.json.parseToJsonElement(invoiceBody ?: return null).jsonObject
+            if (invoice["currency"]?.jsonPrimitive?.contentOrNull?.lowercase() != "usd") return null
+            val cents = invoice["total"]?.jsonPrimitive?.doubleOrNull ?: return null
+            val details = NetworkDefaults.json.parseToJsonElement(detailsBody ?: return null).jsonObject
+            val cycle = when (details["billing_interval"]?.jsonPrimitive?.contentOrNull) {
+                "monthly", "month" -> BillingCycle.MONTHLY
+                "yearly", "year" -> BillingCycle.YEARLY
+                else -> return null
+            }
+            cents / 100.0 to cycle
+        }.getOrNull()
+
+        fun webSessionErrorOutcome(status: Int, body: String): QuotaFetchOutcome =
+            if (status == 401 || "account_session_invalid" in body) {
+                QuotaFetchOutcome.ReauthRequired("Claude session expired — sign in again")
+            } else {
+                QuotaFetchOutcome.Failure("Claude HTTP $status: ${body.take(120)}")
+            }
+
+        private fun capabilitiesOf(org: JsonObject): List<String> =
+            (org["capabilities"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
 
         fun parseUsageJson(body: String): QuotaFetchResult? {
             return runCatching {
@@ -361,8 +399,8 @@ class ClaudeConnector(
                 val secondaryRaw = sevenDay?.get("utilization")?.jsonPrimitive?.doubleOrNull
                 if (primaryRaw == null && secondaryRaw == null) return null
 
-                val primaryPct = normalizePercent(primaryRaw ?: 0.0)
-                val secondaryPct = secondaryRaw?.let(::normalizePercent)
+                val primaryPct = toPercent(primaryRaw ?: 0.0)
+                val secondaryPct = secondaryRaw?.let(::toPercent)
 
                 val primaryReset = NetworkDefaults.parseIsoToEpochMillis(
                     fiveHour?.get("resets_at")?.jsonPrimitive?.contentOrNull
@@ -382,9 +420,6 @@ class ClaudeConnector(
 
         private fun toMillis(ts: Long): Long = if (ts > 10_000_000_000L) ts else ts * 1000L
 
-        private fun normalizePercent(value: Double): Int {
-            val scaled = if (value > 0.0 && value <= 1.0) value * 100.0 else value
-            return scaled.roundToInt().coerceIn(0, 100)
-        }
+        private fun toPercent(value: Double): Int = value.roundToInt().coerceIn(0, 100)
     }
 }

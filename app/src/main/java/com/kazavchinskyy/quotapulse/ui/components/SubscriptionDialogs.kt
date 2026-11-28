@@ -80,7 +80,7 @@ fun AddEditSubscriptionDialog(
     }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale("ru")) }
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US) }
     val selectedLocalDate = remember(renewsAtMillis) {
         Instant.ofEpochMilli(renewsAtMillis).atZone(ZoneId.systemDefault()).toLocalDate()
     }
@@ -99,10 +99,10 @@ fun AddEditSubscriptionDialog(
                         }
                         showDatePicker = false
                     },
-                ) { Text("Выбрать") }
+                ) { Text("Select") }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Отмена") }
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
             },
         ) {
             DatePicker(state = pickerState)
@@ -111,7 +111,7 @@ fun AddEditSubscriptionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Новая подписка" else "Настройка подписки") },
+        title = { Text(if (existing == null) "New subscription" else "Edit subscription") },
         text = {
             Column(
                 modifier = Modifier
@@ -119,7 +119,7 @@ fun AddEditSubscriptionDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Провайдер", style = MaterialTheme.typography.labelMedium)
+                Text("Provider", style = MaterialTheme.typography.labelMedium)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -139,18 +139,18 @@ fun AddEditSubscriptionDialog(
                     }
                 }
 
-                Text("Профиль аккаунта", style = MaterialTheme.typography.labelMedium)
+                Text("Account profile", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AccountScope.entries.forEach { sc ->
                         FilterChip(
                             selected = scope == sc,
                             onClick = {
                                 scope = sc
-                                if (shortTag == "Л" || shortTag == "Р") {
+                                if (AccountScope.entries.any { it.shortBadge == shortTag }) {
                                     shortTag = sc.shortBadge
                                 }
                             },
-                            label = { Text(sc.displayRu) },
+                            label = { Text(sc.label) },
                         )
                     }
                 }
@@ -159,14 +159,14 @@ fun AddEditSubscriptionDialog(
                     OutlinedTextField(
                         value = label,
                         onValueChange = { label = it },
-                        label = { Text("Название") },
+                        label = { Text("Name") },
                         singleLine = true,
                         modifier = Modifier.weight(2f),
                     )
                     OutlinedTextField(
                         value = shortTag,
                         onValueChange = { shortTag = it.take(3) },
-                        label = { Text("Тег") },
+                        label = { Text("Tag") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -176,21 +176,21 @@ fun AddEditSubscriptionDialog(
                     OutlinedTextField(
                         value = planName,
                         onValueChange = { planName = it },
-                        label = { Text("Тариф") },
+                        label = { Text("Plan") },
                         singleLine = true,
                         modifier = Modifier.weight(1.4f),
                     )
                     OutlinedTextField(
                         value = priceText,
                         onValueChange = { priceText = it },
-                        label = { Text("Цена $") },
+                        label = { Text("Price $") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                     )
                 }
 
-                Text("Дата окончания / списания", style = MaterialTheme.typography.labelMedium)
+                Text("Renewal / end date", style = MaterialTheme.typography.labelMedium)
                 OutlinedButton(
                     onClick = { showDatePicker = true },
                     modifier = Modifier.fillMaxWidth(),
@@ -204,9 +204,9 @@ fun AddEditSubscriptionDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Автопродление", style = MaterialTheme.typography.bodyMedium)
+                        Text("Auto-renew", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = if (autoRenew) "Продлевается автоматически" else "Заканчивается в эту дату",
+                            text = if (autoRenew) "Renews automatically" else "Ends on this date",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -214,24 +214,24 @@ fun AddEditSubscriptionDialog(
                     Switch(checked = autoRenew, onCheckedChange = { autoRenew = it })
                 }
 
-                Text("Период", style = MaterialTheme.typography.labelMedium)
+                Text("Billing period", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     BillingCycle.entries.forEach { cycle ->
                         FilterChip(
                             selected = billingCycle == cycle,
                             onClick = { billingCycle = cycle },
-                            label = { Text(cycle.displayRu) },
+                            label = { Text(cycle.label) },
                         )
                     }
                 }
 
-                Text("Напомнить за (дней)", style = MaterialTheme.typography.labelMedium)
+                Text("Remind (days before)", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(1, 3, 5, 7).forEach { d ->
                         FilterChip(
                             selected = reminderDays == d,
                             onClick = { reminderDays = d },
-                            label = { Text("${d}д") },
+                            label = { Text("${d}d") },
                         )
                     }
                 }
@@ -244,7 +244,7 @@ fun AddEditSubscriptionDialog(
                             onDismiss()
                         },
                     ) {
-                        Text("Удалить подписку", color = MaterialTheme.colorScheme.error)
+                        Text("Delete subscription", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -280,11 +280,11 @@ fun AddEditSubscriptionDialog(
                     onDismiss()
                 },
             ) {
-                Text("Сохранить")
+                Text("Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
 }
@@ -302,11 +302,11 @@ fun QuickQuotaDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Квота: ${account.label} (${account.scope.shortBadge})") },
+        title = { Text("Quota: ${account.label} (${account.scope.shortBadge})") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Основное окно (${account.provider.primaryWindowLabel}): ${primarySlider.roundToInt()}%",
+                    text = "Primary window (${account.provider.primaryWindowLabel}): ${primarySlider.roundToInt()}%",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -324,9 +324,9 @@ fun QuickQuotaDialog(
                     valueRange = 0f..100f,
                 )
 
-                Text("Сброс основного окна через", style = MaterialTheme.typography.labelMedium)
+                Text("Primary window resets in", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(null to "Без таймера", 2 to "2ч", 5 to "5ч", 24 to "24ч").forEach { (h, caption) ->
+                    listOf(null to "No timer", 2 to "2h", 5 to "5h", 24 to "24h").forEach { (h, caption) ->
                         FilterChip(
                             selected = resetHours == h,
                             onClick = { resetHours = h },
@@ -337,7 +337,7 @@ fun QuickQuotaDialog(
 
                 if (account.provider.secondaryWindowLabel != null) {
                     Text(
-                        text = "Второе окно (${account.provider.secondaryWindowLabel}): ${secondarySlider.roundToInt()}%",
+                        text = "Secondary window (${account.provider.secondaryWindowLabel}): ${secondarySlider.roundToInt()}%",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Slider(
@@ -359,11 +359,11 @@ fun QuickQuotaDialog(
                     onDismiss()
                 },
             ) {
-                Text("Применить")
+                Text("Apply")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
 }

@@ -1,131 +1,93 @@
-# QuotaPulse — Архитектура, логика работы и настройка
+# QuotaPulse architecture
 
-Этот документ фиксирует всю архитектуру, реальные контракты провайдеров, решения по безопасности и инструкцию по настройке **QuotaPulse** — полностью автономного Android-приложения и набора виджетов **Telemetry Pro** для **Pixel 10 Pro** (без зависимости от Mac mini или внешнего бэкенда).
+How the app is put together, how each service is read, and the device behaviour it has to work around. User-facing setup is in [README.md](README.md).
 
----
-
-## 1. Общая архитектура
+## Overview
 
 ```
-UI (Jetpack Compose + Material You)       Glance Widgets (2×2, 4×2, 4×3)
-   QuotaPulseScreen                           QuotaPulseMiniWidget
-   WebSessionLoginDialog (isolated)           QuotaPulseMediumWidget
-   AddEditSubscriptionDialog                  QuotaPulseDashboardWidget (LazyColumn + filter)
-              │                                          ▲
-              ▼                                          │ QuotaWidgetUpdater.refreshAll()
-       QuotaPulseViewModel                               │
-              │                                          │
-              ▼                                          │
-      SubscriptionRepository ◄────────────────── QuotaSyncWorker (15m periodic)
-       ├── Room DB (quota_pulse.db)              RenewalReminderWorker (12h check + push)
-       ├── EncryptedCredentialStore (Android Keystore AES-256-GCM, per-account isolation)
-       └── QuotaConnector registry:
-            ├── ClaudeConnector (+ ClaudeWebViewFetcher)
-            ├── ChatGptConnector
-            ├── GrokConnector
-            ├── GoogleAiProConnector
-            └── OpenRouterConnector
+UI (Jetpack Compose, Material 3)            Glance widgets (2×2, 4×2, 4×3)
+  QuotaPulseScreen                             QuotaPulseMiniWidget
+  WebSessionLoginDialog (in-app sign-in)       QuotaPulseMediumWidget
+  SubscriptionDialogs (add/edit, quota)        QuotaPulseDashboardWidget
+            │                                              ▲
+            ▼                                              │ QuotaWidgetUpdater.refreshAll()
+  QuotaPulseViewModel ── GoogleLogin + SignInKeepAliveService (browser OAuth)
+            │                                              │
+            ▼                                              │
+  SubscriptionRepository ◄──────────── QuotaSyncWorker (every 15 min, WorkManager)
+   ├── Room: quota_pulse.db (v2)       RenewalReminderWorker (every 12 h, notifications)
+   ├── EncryptedCredentialStore (Android Keystore, AES-256-GCM, one entry per account)
+   ├── PlanPrices (list prices by detected plan)
+   └── connectors: Claude (+ ClaudeWebViewFetcher), ChatGPT, Grok, Google AI Pro, OpenRouter
 ```
 
-### Ключевые принципы реализации
-1. **100% на телефоне (Phone-Only):** все подписки, цены, циклы списания, квоты и зашифрованные сессии хранятся локально на устройстве.
-2. **Изоляция мультиаккаунтов (Личная / Рабочая на одном провайдере):**
-   - Каждый аккаунт имеет собственный `id` (например, `claude-personal`, `claude-work`) и отдельную зашифрованную запись в `EncryptedCredentialStore` (`AES/GCM/NoPadding`, ключ в аппаратном `AndroidKeyStore`).
-   - Встроенный экран входа (`WebSessionLoginDialog`) очищает `CookieManager` и `WebStorage` **до** и **сразу после** захвата сессии, поэтому куки личного и рабочего аккаунтов одного провайдера никогда не смешиваются.
-3. **Устойчивость к протуханию окон и дат (`RenewalCalculator`):**
-   - Автопродлеваемые подписки (`autoRenew = true`) автоматически переносят дату вперёд на месяц/год после прохождения биллинга; отменённые (`autoRenew = false`) показывают статус `Истекла`.
-   - Если `resetAtEpochMillis` уже прошёл, процент использования локально обнуляется (`effectiveUsagePercent = 0%`) даже без сетевого запроса.
-   - Напоминания (`RenewalReminderWorker`) приходят за `reminderDaysBefore` (по умолчанию 3 дня) с дедупликацией раз в сутки на аккаунт.
+Principles:
 
----
+1. **Phone only.** Accounts, prices, dates, usage and encrypted sessions live on the device. There is no backend.
+2. **One isolated sign-in per card.** Each subscription row has its own id and its own encrypted credential entry. The in-app browser clears `CookieManager` and `WebStorage` before the page loads and right after the session is captured, so two accounts of one service never share cookies.
+3. **Data model.** `SubscriptionAccount` holds provider, scope (`PERSONAL` / `WORK`, badge `P` / `W`), plan, price in USD, billing cycle, renewal date, auto-renew, two usage windows with reset times, sync status and last error. A sync returns a `QuotaFetchOutcome`: `Success(QuotaFetchResult)`, `ReauthRequired(reason)`, `Failure(reason)` or `Unsupported`.
 
-## 2. Логика коннекторов провайдеров (проверено на реальных аккаунтах)
+## Sign-in flows
 
-### Claude (`ClaudeConnector.kt` + `ClaudeWebViewFetcher.kt`)
-Поддерживает все способы входа и автообхода ограничений:
-1. **OAuth-токен (`sk-ant-oat...`) или полный JSON из macOS Keychain (`Claude Code-credentials`):**
-   - Если вставлен весь JSON (`{"claudeAiOauth":{"accessToken":...,"refreshToken":...,"rateLimitTier":...}}`), извлекаются `accessToken`, `refreshToken` и тариф (`Pro` / `Max 5x` / `Max 20x` / `Team`).
-   - Основной запрос: `GET https://api.anthropic.com/api/oauth/usage` с заголовками `anthropic-beta: oauth-2025-04-20,claude-code-20250219` и `User-Agent: claude-code/2.1.0`.
-   - **Обход `HTTP 429`:** если `/api/oauth/usage` троттлится, автоматически выполняется микро-проба (`max_tokens: 1` на `claude-haiku-4-5-20251001` к `POST https://api.anthropic.com/v1/messages`) и читаются реальные заголовки `anthropic-ratelimit-unified-5h-utilization`, `5h-reset`, `7d-utilization`, `7d-reset`.
-   - **Автообновление при `401`:** при наличии `refreshToken` токен обновляется через `POST https://console.anthropic.com/v1/oauth/token`.
-2. **Веб-сессия (`sessionKey=sk-ant-sid01-...`):**
-   - Автоматически распознаётся, даже если вставить `sk-ant-sid...` в поле токена без префикса `sessionKey=`.
-   - Запрашивает `GET https://claude.ai/api/organizations` → `GET https://claude.ai/api/organizations/{orgId}/usage` (`five_hour` → `5ч`, `seven_day` → `7д`, плюс `rate_limit_tier`).
-   - При `HTTP 403` от Cloudflare используется изолированный короткоживущий `ClaudeWebViewFetcher` (нативный Chromium WebView), который после получения JSON сразу очищает куки и уничтожает WebView.
+| Provider | Flow | Stored |
+|---|---|---|
+| Claude, ChatGPT, Grok | `WebSessionLoginDialog` loads the site in a WebView. The user signs in with email (Google blocks its own sign-in inside WebViews). “Use this session and sync” reads every cookie for the domain via `CookieManager.getCookie`, HttpOnly ones included. | Cookie header |
+| Google AI Pro | `GoogleLogin`: PKCE authorization-code flow with the Antigravity OAuth client in the system browser, redirect to a loopback server on `http://127.0.0.1:<random port>/`. | Access and refresh token |
+| OpenRouter | API key pasted in the Token tab. | API key |
+| Advanced fallback (any provider) | Token / Cookie tab: OAuth token, Claude Code credentials JSON, Cookie header. | As pasted |
 
-### ChatGPT (`ChatGptConnector.kt`)
-1. При наличии `cookieHeader` без свежего `accessToken` (или при `401`) обновляет JWT через `GET https://chatgpt.com/api/auth/session`.
-2. Опрашивает `GET https://chatgpt.com/backend-api/accounts/check/v4-2023-04-27`:
-   - Определяет `account_id` платного workspace (приоритет платному профилю над Free).
-   - Из `entitlement` вытягивает:
-     - **Тариф:** `subscription_plan` (`chatgptprolite` / `prolite` → **`Pro Lite`**, `plus` → `Plus`, `pro` → `Pro`, `team` → `Team`, `business` → `Business`, `enterprise` → `Enterprise`).
-     - **Дату продления / окончания:** `renews_at` → `cancels_at` → `active_until` → `expires_at`.
-     - **Автопродление:** `cancels_at == null && renews_at != null` → `autoRenew = true`; `cancels_at != null` → `false`.
-     - **Период:** `billing_period` (`monthly` / `annual`).
-3. Опрашивает `GET https://chatgpt.com/backend-api/wham/usage` с заголовком `ChatGPT-Account-Id`:
-   - **Маршрутизация окон по `limit_window_seconds`:**
-     - `<= 28800` сек (≤ 8ч, например `18000` = 5ч) → **`5ч` (`primaryUsedPercent`)**.
-     - `> 28800` сек (например `604800` = 7д на **Pro Lite**, где `secondary_window == null`) → **`7д` (`secondaryUsedPercent`)**.
-   - Если у тарифа есть только 7-дневное окно (как на `Pro Lite`), пустая строка `5ч` автоматически скрывается в карточке и на виджете, а статус-точка и таймер сброса берут данные из `7д`.
+The Google flow has two Android-specific parts:
 
-### Grok (`GrokConnector.kt`)
-1. Опрашивает `GET https://grok.com/rest/subscriptions` (выбирает активную запись со статусом `SUBSCRIPTION_STATUS_ACTIVE`):
-   - **Тариф:** `SUBSCRIPTION_TIER_GROK_PRO` → **`SuperGrok`**, `SUBSCRIPTION_TIER_GROK_HEAVY` → **`SuperGrok Heavy`**.
-   - **Дата окончания / продления:** `billingPeriodEnd` (и fallback на `google.expiryTime` / `apple.expiryTime` / `currentPeriodEnd`).
-   - **Автопродление и цикл:** `google.autoRenewEnabled` / `!cancelAtPeriodEnd`, `billingInterval` (`BILLING_INTERVAL_MONTHLY` / `YEARLY`).
-2. Опрашивает `POST https://grok.com/rest/rate-limits` для `grok-4` и `grok-3`, выбирает окно с наибольшей текущей загрузкой (`remainingQueries` / `totalQueries` или `remainingTokens` / `totalTokens`). Таймер сброса отображается только при `usedPct > 0`.
+- **IPv4 loopback.** On Android `InetAddress.getLoopbackAddress()` is `::1`, but Google redirects the browser to `127.0.0.1`. The server binds `127.0.0.1` explicitly; the desktop JVM in unit tests can't show the difference.
+- **Keep-alive.** While the user is in the browser, Android 16 freezes the cached app (`cgroup.freeze`) and blocks its network (`netpolicy` reason `APP_BACKGROUND`). `SignInKeepAliveService`, a `shortService` foreground service (at most 3 minutes, with a notification), runs from the tap until the tokens are saved, so the loopback server can answer and the code exchange can reach `oauth2.googleapis.com`.
 
-### Google AI Pro (`GoogleAiProConnector.kt`)
-- **Ограничение Google:** Google блокирует OAuth в WebView (`403 disallowed_useragent`), а внутренний API квот Antigravity (`cloudcode-pa.googleapis.com`) отклоняет сторонние OAuth Client ID (`UNSUPPORTED_CLIENT`); даты списаний Google One также не отдаются через API.
-- **Реализация (100% на телефоне):**
-  - Парсер `GoogleAiProConnector.parseRetrieveUserQuotaJson` отфильтровывает **строго только модели `gemini-*`** (`Pro` → `primary`, `Flash` → `secondary`), игнорируя сторонние бакеты.
-  - На карточках `GEM-Л1` и `GEM-Л2` выведена кнопка **«Подписки Google»**, открывающая `https://play.google.com/store/account/subscriptions` напрямую в системе/браузере для быстрой сверки даты продления/окончания + быстрый ручной трекер **«Квота»** и настройка даты/напоминаний через ✏️.
+## Connectors
 
----
+### Claude (`ClaudeConnector`, `ClaudeWebViewFetcher`)
 
-## 3. Виджеты Pixel 10 Pro (Telemetry Pro, Material You)
+- **Web session (default).** `GET claude.ai/api/organizations`, then picks the organization with the `chat` capability. A personal account can list a Console API organization first; that one's `/usage` returns `403 permission_denied`. Then `GET /api/organizations/{org}/usage`: `five_hour` and `seven_day` with `utilization` already in percent (0–100) and ISO `resets_at`. Plan: `claude_pro` → Pro, otherwise from `rate_limit_tier` (Max 5x, Max 20x, Team…).
+- **Cloudflare fallback.** If OkHttp gets a Cloudflare 403, the same calls run inside a short-lived off-screen WebView with the session cookies. The WebView wipes its cookies and is destroyed afterwards.
+- **Errors.** `403` with `account_session_invalid`, or a 401, means the session expired: the card shows “Sign in needed”.
+- **Price.** `GET /api/stripe/{org}/upcoming_invoice` (Stripe invoice, `total` in cents, `currency`) plus `subscription_details.billing_interval`. Taken only for USD, and only together with the interval, so a yearly total is never shown per month.
+- **OAuth token (advanced).** `GET api.anthropic.com/api/oauth/usage` with Claude Code headers. On 429 it reads the `anthropic-ratelimit-unified-5h/7d-utilization` headers (fractions 0–1) from a one-token request instead. On 401 it refreshes if a refresh token is stored. Refreshing rotates the token family, so a token shared with Claude Code on a computer logs that computer out.
 
-Все 3 виджета используют `GlanceTheme` (динамические цвета обоев Pixel 10 Pro) и `TelemetryWidgetComponents.kt`:
-- **`QuotaPulseMiniWidget` (2×2):** 4 компактные строки (`CLD-Л · 4% · 12 дек`), статус-точка по пиковому `%` из `5ч`/`7д`.
-- **`QuotaPulseMediumWidget` (4×2):** прокручиваемый `LazyColumn` со шкалами `5ч`/`7д` и кнопкой обновления `↻`.
-- **`QuotaPulseDashboardWidget` (4×3 по умолчанию, растягивается):**
-  - Прокручиваемый `LazyColumn` (обходит жёсткий лимит Glance `Column` в 10 дочерних элементов RemoteViews).
-  - Крупная моноширинная типографика (`14sp` код аккаунта, `11–12sp` подписи и даты).
-  - Явная маркировка шкал с отдельным `%`: **`5ч`** (зелёная/жёлтая/красная) и **`7д`** (фиолетовая; если у тарифа только `7д`, как у ChatGPT Pro Lite, красится по статусу загрузки).
-  - Интерактивный фильтр **`Все` / `Лич` / `Раб`** (`CycleWidgetScopeAction` + `PreferencesGlanceStateDefinition`) прямо на виджете.
-  - Красный баннер при окончании любой подписки ≤ 3 дней + нижняя сводка (`Ближ: GRK-Л (2д)` · `$210/мес`).
-  - 1-тап добавление любого виджета с главного экрана приложения через `AppWidgetManager.requestPinAppWidget` + нативный `widget_preview_telemetry.xml`.
+### ChatGPT (`ChatGptConnector`)
 
----
+- Refreshes the JWT from the cookie session via `GET chatgpt.com/api/auth/session` when needed.
+- `GET /backend-api/accounts/check/v4-2023-04-27` gives the paid workspace, plan (`chatgptprolite` → Pro Lite, Plus, Pro, Team, Business, Enterprise), renewal date (`renews_at` → `cancels_at` → `active_until` → `expires_at`), auto-renew and billing period.
+- `GET /backend-api/wham/usage` with `ChatGPT-Account-Id` gives the usage windows. A window of 8 hours or less goes to the 5-hour bar and a longer one to the weekly bar; Pro Lite has only a weekly window.
 
-## 4. Стартовый набор подписок и быстрая настройка
+### Grok (`GrokConnector`)
 
-При чистой установке создаются 6 профилей (`QuotaPulseDatabase.defaultStarterSubscriptions()`):
-- `CLD-Л` — Claude (Личная)
-- `CLD-Р` — Claude (Рабочая)
-- `GPT-Р` — ChatGPT (Рабочая)
-- `GRK-Л` — Grok (Личная)
-- `GEM-Л1` — Google AI Pro #1 (Личная)
-- `GEM-Л2` — Google AI Pro #2 (Личная)
+- `GET grok.com/rest/subscriptions` gives the active subscription: tier (`SUBSCRIPTION_TIER_GROK_PRO` → SuperGrok, `…_HEAVY` → SuperGrok Heavy), `billingPeriodEnd`, auto-renew and interval.
+- `POST /rest/rate-limits` for `grok-4` and `grok-3`; the busier window is shown.
 
-### Подключение реальных аккаунтов
-- **Claude:** в терминале Mac `security find-generic-password -s "Claude Code-credentials" -w | pbcopy` → вставить весь JSON в **Подключить → Токен / Cookie → OAuth / Bearer Token** *(или вставить `sessionKey=sk-ant-sid01-...` из Chrome DevTools → Application → Cookies → `claude.ai`)*.
-- **ChatGPT:** в браузере (включая `Search.app`) открыть `https://chatgpt.com/api/auth/session` → скопировать `accessToken` *(или войти во встроенном WebView)* → вставить в **Токен / Cookie**.
-- **Grok:** в Chrome/Web Inspector на `grok.com` → Network → любой запрос / `rate-limits` → скопировать `Request Headers → Cookie` целиком в **Cookie Header** *(или войти во встроенном WebView)*.
-- **Google AI Pro #1 / #2:** нажать **«Подписки Google»**, сверить точные даты и выставить их через ✏️ (включая тумблер *Автопродление* и напоминание за `3д`).
+### Google AI Pro (`GoogleAiProConnector`)
 
----
+- Refresh token → `oauth2.googleapis.com/token` → `cloudcode-pa…/v1internal:loadCodeAssist` (plan `paidTier.name`) → `retrieveUserQuotaSummary`. Buckets `gemini-5h` and `gemini-weekly` fill the two bars; the third-party model group is ignored.
+- Antigravity's terms don't allow third-party clients, so background polling runs at most hourly (failed attempts count) and stops after 401/403 until the user signs in again. ↻ in the app or on a widget syncs immediately.
+- Google exposes no renewal date or price API. The card links to Play subscriptions, and the price comes from `PlanPrices`.
 
-## 5. Сборка, тесты и деплой на Pixel 10 Pro
+### OpenRouter (`OpenRouterConnector`)
 
-```bash
-export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
-./gradlew testDebugUnitTest assembleDebug
-```
+- `GET openrouter.ai/api/v1/auth/key` → `usage` / `limit` as a percentage.
 
-Установка по USB или Wireless Debugging (включая Tailscale):
+## Sync
 
-```bash
-~/Library/Android/sdk/platform-tools/adb connect <PIXEL_IP>:<PORT>
-~/Library/Android/sdk/platform-tools/adb -s <PIXEL_IP>:<PORT> install -r app/build/outputs/apk/debug/app-debug.apk
-```
+- `SubscriptionRepository.syncAccount` runs the connector and writes the result. On success it stores usage, plan, renewal, auto-renew, cycle and price, plus any refreshed tokens or organization id. `ReauthRequired` sets “Sign in needed”. `Failure` sets “Sync error”, but only when `ConnectivityManager.activeNetwork` is non-null. When the app is offline, or Android has blocked its network after it left the screen mid-sync, the card keeps its last good data.
+- `QuotaSyncWorker` runs every 15 minutes with a network constraint. Doze may defer it. Manual runs (↻) skip the hourly Google throttle.
+- **Prices.** `PlanPrices.resolve` takes the provider's exact amount first, then the list price of a monthly plan in its table, then the card's current value. The table covers Claude, ChatGPT and Google AI Pro, with prices checked in November 2026 and no tax. Grok's current lineup no longer lists SuperGrok, so Grok is not in the table.
+- `RenewalCalculator` rolls auto-renewing dates forward by a month or a year, marks lapsed plans expired, and treats usage whose reset time has passed as 0%. `RenewalReminderWorker` notifies `reminderDaysBefore` days ahead, at most once a day per account.
+
+## Storage
+
+- **Room `quota_pulse.db`, version 2.** The v1 → v2 migration rewrote the badges of the old Russian starter cards (`Л`, `Р`, `Л1`, `Л2` → `P`, `W`, `P1`, `P2`) and touches no other value. New installs start empty.
+- **`EncryptedCredentialStore`.** JSON per account, encrypted with AES/GCM/NoPadding. The key lives in `AndroidKeyStore` under the alias `quota_pulse_cred_master_key`.
+
+## Widgets
+
+All three use `GlanceTheme` (dynamic colors) and `TelemetryWidgetComponents`. The dashboard uses a `LazyColumn` (Glance caps a `Column` at 10 children), a scope filter stored in widget state (`CycleWidgetScopeAction`), a red banner when something renews within 3 days, and a footer with the next renewal and the monthly total. The app pins widgets with `AppWidgetManager.requestPinAppWidget`.
+
+## Tests
+
+`./gradlew testDebugUnitTest` runs the JVM unit tests: provider parsers against real response shapes, Google sign-in callbacks, the renewal calculator and plan prices. Android-only behaviour (WebView capture, the keep-alive service, loopback binding, network blocking) was checked on a Pixel 10 Pro with Android 16 over adb and has no automated test.

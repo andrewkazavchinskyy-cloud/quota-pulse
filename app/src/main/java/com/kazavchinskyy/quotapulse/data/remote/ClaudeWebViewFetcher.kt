@@ -54,12 +54,7 @@ object ClaudeWebViewFetcher {
 
                 @JavascriptInterface
                 fun onError(status: Int, message: String) {
-                    val outcome = when (status) {
-                        401 -> QuotaFetchOutcome.ReauthRequired("Сессия Claude истекла (401)")
-                        403 -> QuotaFetchOutcome.ReauthRequired("Cloudflare / доступ Claude (403): $message")
-                        else -> QuotaFetchOutcome.Failure("Claude WebView HTTP $status: $message")
-                    }
-                    deferred.complete(outcome)
+                    deferred.complete(ClaudeConnector.webSessionErrorOutcome(status, message))
                 }
             }
 
@@ -96,9 +91,9 @@ object ClaudeWebViewFetcher {
             }
 
             withTimeoutOrNull(TIMEOUT_MS) { deferred.await() }
-                ?: QuotaFetchOutcome.Failure("Таймаут проверки Claude через WebView (Cloudflare)")
+                ?: QuotaFetchOutcome.Failure("Claude check timed out in the WebView")
         } catch (t: Throwable) {
-            QuotaFetchOutcome.Failure("Ошибка WebView Claude: ${t.message}")
+            QuotaFetchOutcome.Failure("Claude WebView error: ${t.message}")
         } finally {
             runCatching {
                 webView?.stopLoading()
@@ -115,16 +110,22 @@ object ClaudeWebViewFetcher {
             val root = NetworkDefaults.json.parseToJsonElement(payload).jsonObject
             val orgsJson = root["orgs"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val usageJson = root["usage"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val orgInfo = ClaudeConnector.parseFirstOrgInfo(orgsJson)
+            val orgInfo = ClaudeConnector.parseChatOrgInfo(orgsJson)
             val parsed: QuotaFetchResult = ClaudeConnector.parseUsageJson(usageJson)
-                ?: return@runCatching QuotaFetchOutcome.Failure("Не удалось разобрать JSON Claude usage")
+                ?: return@runCatching QuotaFetchOutcome.Failure("Couldn't parse Claude usage JSON")
+            val billing = ClaudeConnector.parseBilling(
+                root["invoice"]?.jsonPrimitive?.contentOrNull,
+                root["details"]?.jsonPrimitive?.contentOrNull,
+            )
             QuotaFetchOutcome.Success(
                 parsed.copy(
                     detectedPlanName = orgInfo?.second ?: parsed.detectedPlanName,
                     updatedAccountOrOrgId = orgInfo?.first,
+                    detectedPriceUsd = billing?.first,
+                    detectedBillingCycle = billing?.second,
                 )
             )
-        }.getOrElse { QuotaFetchOutcome.Failure("Ошибка разбора Claude WebView: ${it.message}") }
+        }.getOrElse { QuotaFetchOutcome.Failure("Couldn't parse the Claude WebView result: ${it.message}") }
     }
 
     private val FETCH_USAGE_JS = """
@@ -132,23 +133,32 @@ object ClaudeWebViewFetcher {
           try {
             const orgResp = await fetch('/api/organizations', { credentials: 'include' });
             if (!orgResp.ok) {
-              QuotaPulseBridge.onError(orgResp.status, 'organizations failed');
+              QuotaPulseBridge.onError(orgResp.status, await orgResp.text());
               return;
             }
             const orgsText = await orgResp.text();
             const orgs = JSON.parse(orgsText);
-            const orgId = Array.isArray(orgs) && orgs.length > 0 ? orgs[0].uuid : null;
+            const org = Array.isArray(orgs)
+              ? (orgs.find(o => (o.capabilities || []).includes('chat')) || orgs[0])
+              : null;
+            const orgId = org ? org.uuid : null;
             if (!orgId) {
               QuotaPulseBridge.onError(401, 'no organization');
               return;
             }
             const usageResp = await fetch('/api/organizations/' + orgId + '/usage', { credentials: 'include' });
             if (!usageResp.ok) {
-              QuotaPulseBridge.onError(usageResp.status, 'usage failed');
+              QuotaPulseBridge.onError(usageResp.status, await usageResp.text());
               return;
             }
             const usageText = await usageResp.text();
-            QuotaPulseBridge.onResult(JSON.stringify({ orgs: orgsText, usage: usageText }));
+            const optional = async (path) => {
+              try { const r = await fetch(path, { credentials: 'include' }); return r.ok ? await r.text() : null; }
+              catch (e) { return null; }
+            };
+            const invoice = await optional('/api/stripe/' + orgId + '/upcoming_invoice');
+            const details = await optional('/api/organizations/' + orgId + '/subscription_details');
+            QuotaPulseBridge.onResult(JSON.stringify({ orgs: orgsText, usage: usageText, invoice: invoice, details: details }));
           } catch (e) {
             QuotaPulseBridge.onError(0, String(e));
           }

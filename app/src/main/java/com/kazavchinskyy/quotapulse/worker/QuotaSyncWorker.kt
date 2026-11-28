@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.kazavchinskyy.quotapulse.QuotaPulseApp
 import java.util.concurrent.TimeUnit
 
@@ -20,14 +21,14 @@ class QuotaSyncWorker(
 
     override suspend fun doWork(): Result {
         val repo = (applicationContext as QuotaPulseApp).container.repository
-        repo.ensureSeeded()
-        repo.syncAllConnected()
+        repo.syncAllConnected(background = !inputData.getBoolean(KEY_MANUAL, false))
         return Result.success()
     }
 
     companion object {
         private const val PERIODIC_WORK_NAME = "quota_pulse_periodic_sync"
         private const val IMMEDIATE_WORK_NAME = "quota_pulse_immediate_sync"
+        private const val KEY_MANUAL = "manual"
 
         fun schedulePeriodic(context: Context) {
             val constraints = Constraints.Builder()
@@ -44,7 +45,9 @@ class QuotaSyncWorker(
         }
 
         fun enqueueNow(context: Context) {
-            val request = OneTimeWorkRequestBuilder<QuotaSyncWorker>().build()
+            val request = OneTimeWorkRequestBuilder<QuotaSyncWorker>()
+                .setInputData(workDataOf(KEY_MANUAL to true))
+                .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 IMMEDIATE_WORK_NAME,
                 ExistingWorkPolicy.REPLACE,
