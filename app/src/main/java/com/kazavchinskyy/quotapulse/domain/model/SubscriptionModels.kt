@@ -93,6 +93,7 @@ data class QuotaFetchResult(
     val detectedRenewsAtEpochMillis: Long? = null,
     val detectedAutoRenew: Boolean? = null,
     val detectedBillingCycle: BillingCycle? = null,
+    val detectedPriceUsd: Double? = null,
     val updatedAccessToken: String? = null,
     val updatedRefreshToken: String? = null,
     val updatedAccountOrOrgId: String? = null,

@@ -5,9 +5,11 @@ import com.kazavchinskyy.quotapulse.data.remote.ClaudeConnector
 import com.kazavchinskyy.quotapulse.data.remote.GrokConnector
 import com.kazavchinskyy.quotapulse.data.remote.OpenRouterConnector
 import com.kazavchinskyy.quotapulse.data.remote.QuotaFetchOutcome
+import com.kazavchinskyy.quotapulse.domain.model.BillingCycle
 import okhttp3.Headers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -59,6 +61,18 @@ class ProviderParsersTest {
             {"uuid":"org-chat","capabilities":["claude_pro","chat"],"rate_limit_tier":"default_claude_ai","billing_type":"stripe_subscription"}
         ]"""
         assertEquals("org-chat" to "Pro", ClaudeConnector.parseChatOrgInfo(json))
+    }
+
+    @Test
+    fun claudeBillingTakesUpcomingInvoiceTotalWithItsInterval() {
+        val invoice = """{"currency":"usd","total":2000,"total_excluding_tax":2000,"amount_due":2000,"lines":[]}"""
+        val monthly = """{"billing_interval":"monthly","currency":"usd","status":"active"}"""
+        val yearly = """{"billing_interval":"yearly","currency":"usd","status":"active"}"""
+        assertEquals(20.0 to BillingCycle.MONTHLY, ClaudeConnector.parseBilling(invoice, monthly))
+        assertEquals(20.0 to BillingCycle.YEARLY, ClaudeConnector.parseBilling(invoice, yearly))
+        assertNull(ClaudeConnector.parseBilling(invoice.replace("usd", "eur"), monthly))
+        assertNull(ClaudeConnector.parseBilling(invoice, null))
+        assertNull(ClaudeConnector.parseBilling(null, monthly))
     }
 
     @Test

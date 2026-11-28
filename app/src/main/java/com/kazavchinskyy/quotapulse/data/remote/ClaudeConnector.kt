@@ -2,6 +2,7 @@ package com.kazavchinskyy.quotapulse.data.remote
 
 import android.content.Context
 import com.kazavchinskyy.quotapulse.domain.model.AccountCredentials
+import com.kazavchinskyy.quotapulse.domain.model.BillingCycle
 import com.kazavchinskyy.quotapulse.domain.model.QuotaFetchResult
 import com.kazavchinskyy.quotapulse.domain.model.SubscriptionAccount
 import kotlinx.coroutines.Dispatchers
@@ -241,10 +242,16 @@ class ClaudeConnector(
                     200 -> {
                         val parsed = parseUsageJson(body)
                             ?: return@use QuotaFetchOutcome.Failure("Не удалось разобрать JSON Claude usage")
+                        val billing = parseBilling(
+                            getOrNull(cookie, "https://claude.ai/api/stripe/$orgId/upcoming_invoice"),
+                            getOrNull(cookie, "https://claude.ai/api/organizations/$orgId/subscription_details"),
+                        )
                         QuotaFetchOutcome.Success(
                             parsed.copy(
                                 detectedPlanName = detectedPlan ?: parsed.detectedPlanName,
                                 updatedAccountOrOrgId = orgId,
+                                detectedPriceUsd = billing?.first,
+                                detectedBillingCycle = billing?.second,
                             )
                         )
                     }
@@ -261,6 +268,17 @@ class ClaudeConnector(
             }
         }.getOrElse { QuotaFetchOutcome.Failure("Сеть Claude: ${it.message}") }
     }
+
+    private fun getOrNull(cookie: String, url: String): String? = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .header("Cookie", cookie)
+            .header("Accept", "application/json")
+            .header("User-Agent", NetworkDefaults.MOBILE_USER_AGENT)
+            .get()
+            .build()
+        client.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }
+    }.getOrNull()
 
     data class KeychainOAuthBlob(
         val accessToken: String,
@@ -346,6 +364,20 @@ class ClaudeConnector(
                 uuid to plan
             }.getOrNull()
         }
+
+        // ponytail: next Stripe invoice total (cents, incl. tax); a one-off proration or credit skews it, sum non-proration lines if that bites.
+        fun parseBilling(invoiceBody: String?, detailsBody: String?): Pair<Double, BillingCycle>? = runCatching {
+            val invoice = NetworkDefaults.json.parseToJsonElement(invoiceBody ?: return null).jsonObject
+            if (invoice["currency"]?.jsonPrimitive?.contentOrNull?.lowercase() != "usd") return null
+            val cents = invoice["total"]?.jsonPrimitive?.doubleOrNull ?: return null
+            val details = NetworkDefaults.json.parseToJsonElement(detailsBody ?: return null).jsonObject
+            val cycle = when (details["billing_interval"]?.jsonPrimitive?.contentOrNull) {
+                "monthly", "month" -> BillingCycle.MONTHLY
+                "yearly", "year" -> BillingCycle.YEARLY
+                else -> return null
+            }
+            cents / 100.0 to cycle
+        }.getOrNull()
 
         fun webSessionErrorOutcome(status: Int, body: String): QuotaFetchOutcome =
             if (status == 401 || "account_session_invalid" in body) {

@@ -113,10 +113,16 @@ object ClaudeWebViewFetcher {
             val orgInfo = ClaudeConnector.parseChatOrgInfo(orgsJson)
             val parsed: QuotaFetchResult = ClaudeConnector.parseUsageJson(usageJson)
                 ?: return@runCatching QuotaFetchOutcome.Failure("Не удалось разобрать JSON Claude usage")
+            val billing = ClaudeConnector.parseBilling(
+                root["invoice"]?.jsonPrimitive?.contentOrNull,
+                root["details"]?.jsonPrimitive?.contentOrNull,
+            )
             QuotaFetchOutcome.Success(
                 parsed.copy(
                     detectedPlanName = orgInfo?.second ?: parsed.detectedPlanName,
                     updatedAccountOrOrgId = orgInfo?.first,
+                    detectedPriceUsd = billing?.first,
+                    detectedBillingCycle = billing?.second,
                 )
             )
         }.getOrElse { QuotaFetchOutcome.Failure("Ошибка разбора Claude WebView: ${it.message}") }
@@ -146,7 +152,13 @@ object ClaudeWebViewFetcher {
               return;
             }
             const usageText = await usageResp.text();
-            QuotaPulseBridge.onResult(JSON.stringify({ orgs: orgsText, usage: usageText }));
+            const optional = async (path) => {
+              try { const r = await fetch(path, { credentials: 'include' }); return r.ok ? await r.text() : null; }
+              catch (e) { return null; }
+            };
+            const invoice = await optional('/api/stripe/' + orgId + '/upcoming_invoice');
+            const details = await optional('/api/organizations/' + orgId + '/subscription_details');
+            QuotaPulseBridge.onResult(JSON.stringify({ orgs: orgsText, usage: usageText, invoice: invoice, details: details }));
           } catch (e) {
             QuotaPulseBridge.onError(0, String(e));
           }

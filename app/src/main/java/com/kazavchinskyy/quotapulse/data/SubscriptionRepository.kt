@@ -147,6 +147,7 @@ class SubscriptionRepository(
                     secondaryUsedPercent = res.secondaryUsedPercent ?: account.secondaryUsedPercent,
                     secondaryResetAtEpochMillis = res.secondaryResetAtEpochMillis ?: account.secondaryResetAtEpochMillis,
                     planName = res.detectedPlanName?.takeIf { it.isNotBlank() } ?: account.planName,
+                    priceUsd = res.detectedPriceUsd ?: account.priceUsd,
                     renewsAtEpochMillis = res.detectedRenewsAtEpochMillis ?: account.renewsAtEpochMillis,
                     autoRenew = res.detectedAutoRenew ?: account.autoRenew,
                     billingCycle = res.detectedBillingCycle ?: account.billingCycle,
