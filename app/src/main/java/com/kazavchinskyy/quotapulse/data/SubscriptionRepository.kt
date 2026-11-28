@@ -181,13 +181,25 @@ class SubscriptionRepository(
         return outcome
     }
 
-    suspend fun syncAllConnected() = coroutineScope {
+    suspend fun syncAllConnected(background: Boolean = false) = coroutineScope {
+        val now = System.currentTimeMillis()
         val connected = getAll().filter {
-            it.authMode != AuthMode.NONE && connectors.containsKey(it.provider)
+            it.authMode != AuthMode.NONE && connectors.containsKey(it.provider) &&
+                (!background || isDueInBackground(it, now))
         }
         connected.map { account ->
             async { syncAccount(account.id) }
         }.awaitAll()
         QuotaWidgetUpdater.refreshAll(appContext)
+    }
+
+    companion object {
+        // ponytail: Google (Antigravity OAuth) is polled hourly and only while LIVE to keep ToS exposure low; ↻ syncs any time.
+        private const val GOOGLE_BACKGROUND_INTERVAL_MS = 55 * 60_000L
+
+        fun isDueInBackground(account: SubscriptionAccount, now: Long): Boolean =
+            account.provider != ProviderType.GOOGLE_AI_PRO ||
+                (account.syncStatus == SyncStatus.LIVE &&
+                    now - (account.lastSyncedEpochMillis ?: 0L) >= GOOGLE_BACKGROUND_INTERVAL_MS)
     }
 }

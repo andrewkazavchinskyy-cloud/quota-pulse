@@ -228,6 +228,7 @@ fun QuotaPulseScreen(viewModel: QuotaPulseViewModel) {
                     onConnect = { loginAccount = account },
                     onQuickQuota = { quickQuotaAccount = account },
                     onSyncOne = { viewModel.syncAccount(account.id) },
+                    onGoogleSignIn = { openUrl -> viewModel.signInGoogle(account.id, openUrl) },
                     onEdit = { editingAccount = account },
                 )
             }
@@ -345,6 +346,7 @@ private fun SubscriptionTelemetryCard(
     onConnect: () -> Unit,
     onQuickQuota: () -> Unit,
     onSyncOne: () -> Unit,
+    onGoogleSignIn: ((String) -> Unit) -> Unit,
     onEdit: () -> Unit,
 ) {
     val primaryUsed = RenewalCalculator.effectiveUsagePercent(
@@ -530,15 +532,18 @@ private fun SubscriptionTelemetryCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (account.provider == ProviderType.GOOGLE_AI_PRO) {
+                val openUrl: (String) -> Unit = { url ->
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                }
+                if (account.provider == ProviderType.GOOGLE_AI_PRO && account.syncStatus != SyncStatus.LIVE) {
                     AssistChip(
-                        onClick = {
-                            val intent = Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse("https://play.google.com/store/account/subscriptions"),
-                            )
-                            runCatching { context.startActivity(intent) }
-                        },
+                        onClick = { onGoogleSignIn(openUrl) },
+                        leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Войти в Google") },
+                    )
+                } else if (account.provider == ProviderType.GOOGLE_AI_PRO) {
+                    AssistChip(
+                        onClick = { openUrl("https://play.google.com/store/account/subscriptions") },
                         leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = { Text("Подписки Google") },
                     )

@@ -18,6 +18,12 @@ android {
         versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val localProps = java.util.Properties().apply {
+            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+        }
+        buildConfigField("String", "ANTIGRAVITY_CLIENT_ID", "\"${localProps.getProperty("antigravity.clientId", "")}\"")
+        buildConfigField("String", "ANTIGRAVITY_CLIENT_SECRET", "\"${localProps.getProperty("antigravity.clientSecret", "")}\"")
     }
 
     buildTypes {
